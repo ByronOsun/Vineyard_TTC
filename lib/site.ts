@@ -5,8 +5,12 @@
 
 export const site = {
   name: "Vineyard Transformative Training & Counseling",
-  /** Canonical origin. Matches the original site's og:url / internal links. */
-  url: "https://www.vineyardttc.co.ke",
+  /**
+   * Canonical origin: used for canonical links, the sitemap, robots.txt, Open Graph and the email footers.
+   * The site is served at this Vercel subdomain for now; change it back to "https://www.vineyardttc.co.ke"
+   * when the main domain points to this site.
+   */
+  url: "https://vineyard-ttc.vizia.co.ke",
   locale: "en_GB",
   lang: "en-GB",
   description:

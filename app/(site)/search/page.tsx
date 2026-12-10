@@ -1,4 +1,5 @@
 import { faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
+import { site } from "@/lib/site";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
@@ -81,7 +82,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/search">["s
                 <p className="mb-1 text-[1.25rem] leading-[1.3]">
                   <Link href={r.url}>{r.title}</Link>
                 </p>
-                <p className="mb-1 text-[0.875rem] text-[#6c757d]">{`https://www.vineyardttc.co.ke${r.url === "/" ? "/" : r.url}`}</p>
+                <p className="mb-1 text-[0.875rem] text-[#6c757d]">{`${site.url}${r.url === "/" ? "/" : r.url}`}</p>
                 <p className="m-0">
                   <Highlighted text={r.excerpt} terms={terms} />
                 </p>

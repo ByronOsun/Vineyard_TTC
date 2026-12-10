@@ -2,6 +2,7 @@ import "server-only";
 import { Resend } from "resend";
 import { formatLabels, formatPrice, getBook } from "@/lib/content/books";
 import { mailConfig, type SendResult } from "@/lib/contact/mailer";
+import { site } from "@/lib/site";
 import type { OrderInput } from "./schema";
 
 /**
@@ -30,7 +31,7 @@ export function buildOrderEmail(input: OrderInput) {
       ...(input.notes ? ["", "Notes:", input.notes] : []),
       "",
       "—",
-      "Sent from the checkout at https://www.vineyardttc.co.ke/publications",
+      `Sent from the checkout at ${site.url}/publications`,
       "No payment has been taken. Reply to this email to confirm the price, payment and delivery.",
     ].join("\n"),
   };

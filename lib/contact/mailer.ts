@@ -1,5 +1,6 @@
 import "server-only";
 import { Resend } from "resend";
+import { site } from "@/lib/site";
 import type { ContactInput } from "./schema";
 
 /**
@@ -34,7 +35,7 @@ export function buildEmail(input: ContactInput) {
       input.message,
       "",
       "—",
-      "Sent from the contact form at https://www.vineyardttc.co.ke/contact",
+      `Sent from the contact form at ${site.url}/contact`,
       "The sender agreed to the privacy note and the storing of the submitted information.",
     ].join("\n"),
   };

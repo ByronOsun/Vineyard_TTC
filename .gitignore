@@ -32,3 +32,6 @@ npm-debug.log*
 # keep the third-party template/vendor CSS, JS and fonts local only
 /reference/original-assets/*
 !/reference/original-assets/images/
+
+# CMS local media uploads (development storage driver)
+/.media/

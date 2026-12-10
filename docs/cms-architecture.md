@@ -1,0 +1,68 @@
+# CMS architecture
+
+The Vineyard TTC content management system is part of the existing Next.js application (not a separate site).
+
+```
+PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  existing public components
+                                       ↑
+                         /admin (dashboard, Server Actions; every action checks login and role)
+```
+
+- **Public design is unchanged.** Content services return the same data shapes the components use today, so the
+  public pages keep their markup, styles and behaviour. Only where content comes from changes.
+- **Published content only.** Public reads filter `status = 'published'`; drafts are visible only in the protected
+  preview (Next.js Draft Mode).
+- **No redeploy to publish.** Public reads are cached (`'use cache'` with cache tags); publishing invalidates the
+  affected tags.
+- **Failure handling.** If the database is unavailable, visitors get the cached page or the built-in content; the
+  error is logged and never shown.
+
+## Status by stage
+
+| Stage | Scope | Status |
+|---|---|---|
+| 1. Foundation | Docker PostgreSQL, Drizzle schema and migrations, content import and report | Done |
+| 2. Authentication and roles | Login, sessions, RBAC, bootstrap, admin shell, activity log | Pending |
+| 3. Public website integration | Pages, search, sitemap and metadata read from the CMS | Pending |
+| 4. Publishing and previews | Drafts, preview, publish/unpublish, approval, versions, revalidation | Pending |
+| 5. Site-wide editors | Settings, navigation, SEO, pages and sections, home slides | Pending |
+| 6. Content collections | Services, team, Insights, publications | Pending |
+| 7. Media library | Uploads, validation, replacement, deletion protection | Pending |
+| 8. Inbox and dashboard | Enquiries, book orders, dashboard figures | Pending |
+| 9. Final testing and documentation | Security tests, documentation, full verification | Pending |
+
+## Code layout (so far)
+
+| Path | Purpose |
+|---|---|
+| `lib/db/schema.ts` | Database schema ([cms-database-schema.md](cms-database-schema.md)) |
+| `lib/db/client.ts` | Connection factory (no `server-only`, so CLI scripts can use it) |
+| `lib/db/index.ts` | Server-only database entry point for application code |
+| `lib/cms/schemas.ts` | Validation of sections, settings and structured columns |
+| `lib/cms/migration/` | Content import and the article HTML → rich-text converter |
+| `scripts/cms/` | `db-migrate.ts`, `import-content.ts`, Docker init SQL |
+| `drizzle/` | Generated SQL migrations (committed) |
+| `compose.yaml` | Local PostgreSQL 17 on port 5434 |
+| `tests-db/` | Database integration tests (`npm run test:db`) |
+
+## Added packages
+
+| Package | Type | Purpose |
+|---|---|---|
+| `drizzle-orm` | dependency | Typed database queries and the migration runner |
+| `postgres` | dependency | PostgreSQL driver (works with local PostgreSQL and Neon) |
+| `sharp` | dependency (moved from devDependencies) | Reads real image dimensions and formats; validates uploads |
+| `drizzle-kit` | devDependency | Generates SQL migrations from the schema |
+| `tsx` | devDependency | Runs the TypeScript CLI scripts (import, migrations, bootstrap) with the project's `@/` paths. Not part of the deployed application |
+
+Still to be added in later stages (approved): Tiptap packages (Stage 6) and `@vercel/blob` (Stage 7).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run db:up` / `npm run db:down` | Start / stop the local PostgreSQL container |
+| `npm run db:generate -- --name <change>` | Generate a SQL migration after a schema change |
+| `npm run db:migrate` | Apply migrations (local by default; remote databases need explicit confirmation) |
+| `npm run cms:import` | Import the existing content (idempotent); writes [cms-content-migration.md](cms-content-migration.md). `-- --dry-run` rolls back |
+| `npm run test:db` | Database integration tests against the separate `vineyard_cms_test` database |

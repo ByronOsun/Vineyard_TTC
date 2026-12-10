@@ -1,0 +1,26 @@
+# Local development database for the Vineyard TTC CMS (never used in production; production is Neon).
+# Start:  docker compose up -d db      Stop: docker compose down      Reset (deletes local data): docker compose down -v
+# Port 5434 on the host, so it does not clash with a system PostgreSQL on 5432.
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: vineyard-cms-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vineyard
+      POSTGRES_PASSWORD: vineyard_dev_only
+      POSTGRES_DB: vineyard_cms
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - vineyard-cms-db:/var/lib/postgresql/data
+      # Creates the separate test database used by `npm run test:db`.
+      - ./scripts/cms/docker-init.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vineyard -d vineyard_cms"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  vineyard-cms-db:

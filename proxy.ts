@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE } from "@/lib/auth/cookie";
 import { books } from "@/lib/content/books";
 import { articles } from "@/lib/content/insights";
 import { legacyRedirect } from "@/lib/legacy-redirects";
@@ -15,6 +16,18 @@ const NOT_FOUND_PATH = "/__not-found";
  */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  // Admin area: an optimistic check only (is there a session cookie at all?), to send signed-out visitors to the
+  // login page early. The real check (valid, unexpired session and role) happens on the server in every admin page
+  // and Server Action (lib/auth/dal.ts); this proxy is never the protection.
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    if (pathname !== "/admin/login" && !request.cookies.has(SESSION_COOKIE)) {
+      const login = new URL("/admin/login", request.url);
+      if (pathname !== "/admin") login.searchParams.set("next", pathname);
+      return NextResponse.redirect(login);
+    }
+    return NextResponse.next();
+  }
 
   const article = /^\/vineyard-insights\/([^/]+)\/?$/.exec(pathname);
   if (article) {
@@ -43,6 +56,6 @@ function safeDecode(segment: string): string | null {
 }
 
 export const config = {
-  // Only legacy URL shapes, article and book URLs reach the proxy; other pages and assets are untouched.
-  matcher: ["/index.php", "/index.php/:path*", "/administrator", "/administrator/:path*", "/", "/vineyard-insights/:slug", "/publications/:slug"],
+  // Only legacy URL shapes, article and book URLs and the admin area reach the proxy; other pages and assets are untouched.
+  matcher: ["/index.php", "/index.php/:path*", "/administrator", "/administrator/:path*", "/", "/vineyard-insights/:slug", "/publications/:slug", "/admin", "/admin/:path*"],
 };

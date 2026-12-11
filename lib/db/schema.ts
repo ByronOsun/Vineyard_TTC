@@ -76,6 +76,8 @@ export const adminUsers = pgTable(
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set when another administrator issues a temporary password; the account must change it before working. */
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
     ...timestamps,
   },
   (t) => [uniqueIndex("admin_users_email_key").on(t.email), check("admin_users_email_lower", sql`${t.email} = lower(${t.email})`)],

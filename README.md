@@ -37,6 +37,22 @@ The site runs without any environment variables. In that state, contact-form sub
 | `npm run lint` | ESLint |
 | `npm run images` | Rebuilds `public/images/` from the originals using `lib/image-manifest.json`, then regenerates `docs/asset-inventory.md` |
 
+## Content management system (in progress)
+
+A database-driven CMS is being added in nine stages (status: [docs/cms-architecture.md](docs/cms-architecture.md)).
+It runs locally only; nothing is deployed. Local setup (needs Docker):
+
+```sh
+npm run db:up            # PostgreSQL 17 in Docker (port 5434)
+npm run db:migrate       # create the tables
+npm run cms:import       # import the existing content (idempotent; report: docs/cms-content-migration.md)
+npm run cms:create-admin # create the first Super Administrator (interactive; no default account exists)
+npm run dev              # then sign in at http://localhost:3000/admin/login
+```
+
+`.env.local` needs `DATABASE_URL`, `DATABASE_URL_TEST` and `CMS_SECRET` (see `.env.example`).
+`npm run test:db` runs the database integration tests against a separate test database.
+
 ## Architecture
 
 ```text
@@ -99,3 +115,4 @@ tools/recon/                 Stage 1 capture scripts
 - [Contact form](docs/contact-form.md): Resend setup, DNS requirements, go-live checklist
 - [Testing report](docs/testing-report.md)
 - [Migration report](docs/migration-report.md) (draft)
+- CMS: [architecture](docs/cms-architecture.md), [database schema](docs/cms-database-schema.md), [authentication](docs/cms-authentication.md), [content migration](docs/cms-content-migration.md), [deployment](docs/cms-deployment.md)

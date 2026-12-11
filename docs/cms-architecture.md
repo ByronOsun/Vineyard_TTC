@@ -22,7 +22,7 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | Stage | Scope | Status |
 |---|---|---|
 | 1. Foundation | Docker PostgreSQL, Drizzle schema and migrations, content import and report | Done |
-| 2. Authentication and roles | Login, sessions, RBAC, bootstrap, admin shell, activity log | Pending |
+| 2. Authentication and roles | Login, sessions, RBAC, bootstrap, admin shell, activity log ([cms-authentication.md](cms-authentication.md)) | Done |
 | 3. Public website integration | Pages, search, sitemap and metadata read from the CMS | Pending |
 | 4. Publishing and previews | Drafts, preview, publish/unpublish, approval, versions, revalidation | Pending |
 | 5. Site-wide editors | Settings, navigation, SEO, pages and sections, home slides | Pending |
@@ -44,6 +44,11 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `drizzle/` | Generated SQL migrations (committed) |
 | `compose.yaml` | Local PostgreSQL 17 on port 5434 |
 | `tests-db/` | Database integration tests (`npm run test:db`) |
+| `lib/auth/` | Passwords, permissions, sessions and sign-in (`service.ts`), request layer (`dal.ts`), Server Actions (`actions.ts`) |
+| `lib/admin/nav.ts` | Admin sidebar sections and their permissions |
+| `lib/cms/activity.ts`, `lib/cms/dashboard.ts` | Activity log writer; dashboard figures and recent activity |
+| `app/admin/` | Admin routes: `login`, and inside `(panel)` the signed-in shell with `dashboard`, `users`, `activity`, `account` |
+| `components/admin/` | Admin interface components |
 
 ## Added packages
 
@@ -66,3 +71,4 @@ Still to be added in later stages (approved): Tiptap packages (Stage 6) and `@ve
 | `npm run db:migrate` | Apply migrations (local by default; remote databases need explicit confirmation) |
 | `npm run cms:import` | Import the existing content (idempotent); writes [cms-content-migration.md](cms-content-migration.md). `-- --dry-run` rolls back |
 | `npm run test:db` | Database integration tests against the separate `vineyard_cms_test` database |
+| `npm run cms:create-admin` | Create the first Super Administrator (interactive; only while none exists) |

@@ -8,6 +8,13 @@
       "when": 1796910685647,
       "tag": "0000_initial_cms_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796914920412,
+      "tag": "0001_admin_must_change_password",
+      "breakpoints": true
     }
   ]
 }

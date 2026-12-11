@@ -41,7 +41,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 
 | Table | Purpose | Key constraints |
 |---|---|---|
-| `admin_users` | Administrators: email, name, scrypt password hash, role, active flag, failed-login counter, lock-out time | unique `email`; `CHECK email = lower(email)` |
+| `admin_users` | Administrators: email, name, scrypt password hash, role, active flag, failed-login counter, lock-out time, `must_change_password` (temporary passwords) | unique `email`; `CHECK email = lower(email)` |
 | `admin_sessions` | Server-side sessions: SHA-256 of the cookie token, idle (`last_seen_at`) and absolute (`expires_at`) expiry | unique `token_hash`; FK `user_id` → `admin_users` (cascade) |
 | `login_attempts` | Every login attempt (email, hashed IP, success) for rate limiting and lock-out | indexes on (`email`, time) and (`ip_hash`, time) |
 
@@ -94,6 +94,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 | File | Content |
 |---|---|
 | [`drizzle/0000_initial_cms_schema.sql`](../drizzle/0000_initial_cms_schema.sql) | All 22 tables, 9 enums, indexes, checks and foreign keys |
+| [`drizzle/0001_admin_must_change_password.sql`](../drizzle/0001_admin_must_change_password.sql) | `admin_users.must_change_password` (Stage 2) |
 
 To change the schema: edit `lib/db/schema.ts`, run `npm run db:generate -- --name <change>`, review the SQL, commit it,
 and apply it locally with `npm run db:migrate`. Production follows the procedure in [cms-deployment.md](cms-deployment.md).

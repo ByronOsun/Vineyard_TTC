@@ -8,7 +8,7 @@ import { getDatabase } from "@/lib/db";
 import { safeAdminPath, SESSION_COOKIE, sessionCookieOptions } from "./cookie";
 import { getSession, requestMeta } from "./dal";
 import type { FormState } from "./form-state";
-import { can, roles, type Permission } from "./permissions";
+import { can, type Permission } from "./permissions";
 import { AdminError, authenticate, changeOwnPassword, createAdmin, createSession, resetAdminPassword, revokeSession, updateAdmin, type ValidSession } from "./service";
 
 z.config({ jitless: true });
@@ -99,17 +99,13 @@ export async function changePasswordAction(_prev: FormState, form: FormData): Pr
 
 // ------------------------------------------------------------------------------------------ administrators
 
-const roleSchema = z.enum(roles);
-
 export async function createAdminAction(_prev: FormState, form: FormData): Promise<FormState> {
   const auth = await authorise("admins.manage");
   if (!auth.ok) return auth.state;
-  const role = roleSchema.safeParse(form.get("role"));
-  if (!role.success) return { status: "error", message: "Choose a role." };
   try {
     const admin = await createAdmin(
       getDatabase(),
-      { email: String(form.get("email") ?? ""), name: String(form.get("name") ?? ""), password: String(form.get("password") ?? ""), role: role.data, mustChangePassword: true },
+      { email: String(form.get("email") ?? ""), name: String(form.get("name") ?? ""), password: String(form.get("password") ?? ""), mustChangePassword: true },
       auth.session.admin.id,
     );
     return { status: "success", message: `${admin.email} can now sign in with the temporary password, and must change it first.` };
@@ -122,10 +118,9 @@ export async function updateAdminAction(_prev: FormState, form: FormData): Promi
   const auth = await authorise("admins.manage");
   if (!auth.ok) return auth.state;
   const id = z.uuid().safeParse(form.get("id"));
-  const role = roleSchema.safeParse(form.get("role"));
-  if (!id.success || !role.success) return { status: "error", message: "Invalid request." };
+  if (!id.success) return { status: "error", message: "Invalid request." };
   try {
-    await updateAdmin(getDatabase(), auth.session.admin, id.data, { name: String(form.get("name") ?? ""), role: role.data, isActive: form.get("isActive") === "on" });
+    await updateAdmin(getDatabase(), auth.session.admin, id.data, { name: String(form.get("name") ?? ""), isActive: form.get("isActive") === "on" });
     return { status: "success", message: "Saved." };
   } catch (e) {
     return failure(e);

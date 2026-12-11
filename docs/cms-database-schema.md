@@ -25,7 +25,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 
 | Enum | Values |
 |---|---|
-| `admin_role` | `super_admin`, `content_admin`, `editor` |
+| `admin_role` | `admin` (one role, full access; owner decision 2026-12-11) |
 | `content_status` | `draft`, `pending`, `published`, `archived` |
 | `media_storage` | `static` (shipped in `public/`), `local` (development uploads), `blob` (Vercel Blob) |
 | `inbox_status` | `unread`, `read`, `archived` |
@@ -95,6 +95,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 |---|---|
 | [`drizzle/0000_initial_cms_schema.sql`](../drizzle/0000_initial_cms_schema.sql) | All 22 tables, 9 enums, indexes, checks and foreign keys |
 | [`drizzle/0001_admin_must_change_password.sql`](../drizzle/0001_admin_must_change_password.sql) | `admin_users.must_change_password` (Stage 2) |
+| [`drizzle/0002_single_admin_role.sql`](../drizzle/0002_single_admin_role.sql) | One role: existing accounts become `admin`, then `admin_role` is recreated with that single value |
 
 To change the schema: edit `lib/db/schema.ts`, run `npm run db:generate -- --name <change>`, review the SQL, commit it,
 and apply it locally with `npm run db:migrate`. Production follows the procedure in [cms-deployment.md](cms-deployment.md).

@@ -46,7 +46,7 @@ It runs locally only; nothing is deployed. Local setup (needs Docker):
 npm run db:up            # PostgreSQL 17 in Docker (port 5434)
 npm run db:migrate       # create the tables
 npm run cms:import       # import the existing content (idempotent; report: docs/cms-content-migration.md)
-npm run cms:create-admin # create the first Super Administrator (interactive; no default account exists)
+npm run cms:create-admin # create the first administrator (interactive; no default account exists)
 npm run dev              # then sign in at http://localhost:3000/admin/login
 ```
 

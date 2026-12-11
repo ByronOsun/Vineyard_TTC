@@ -8,7 +8,7 @@ import { safeAdminPath } from "@/lib/auth/cookie";
 export const metadata: Metadata = { title: "Sign in" };
 export const instant = false;
 
-/** Administrator sign-in. There is no registration page: accounts are created by a Super Administrator. */
+/** Administrator sign-in. There is no registration page: accounts are created by an administrator. */
 export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-[#0e1733] px-4 py-10">

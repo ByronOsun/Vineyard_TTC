@@ -163,15 +163,15 @@ export async function revokeUserSessions(db: Database, userId: string, keepSessi
 
 export class AdminError extends Error {}
 
-export async function countActiveSuperAdmins(db: Database) {
-  const [{ n }] = await db.select({ n: count() }).from(adminUsers).where(and(eq(adminUsers.role, "super_admin"), eq(adminUsers.isActive, true)));
+export async function countActiveAdmins(db: Database) {
+  const [{ n }] = await db.select({ n: count() }).from(adminUsers).where(eq(adminUsers.isActive, true));
   return n;
 }
 
 /** Creates an administrator. `mustChangePassword` is set for passwords chosen by someone else. */
 export async function createAdmin(
   db: Database,
-  input: { email: string; name: string; password: string; role: Role; mustChangePassword?: boolean },
+  input: { email: string; name: string; password: string; mustChangePassword?: boolean },
   actorId: string | null,
   cost = DEFAULT_COST,
 ): Promise<AdminIdentity> {
@@ -185,36 +185,34 @@ export async function createAdmin(
   if (exists) throw new AdminError("An administrator with this email already exists.");
   const [user] = await db
     .insert(adminUsers)
-    .values({ email, name, role: input.role, passwordHash: await hashPassword(input.password, cost), mustChangePassword: input.mustChangePassword ?? false })
+    .values({ email, name, role: "admin", passwordHash: await hashPassword(input.password, cost), mustChangePassword: input.mustChangePassword ?? false })
     .returning();
-  await logActivity(db, { actorId, action: "admin.create", entityType: "admin_users", entityId: user.id, summary: `Created administrator ${email} (${input.role})` });
+  await logActivity(db, { actorId, action: "admin.create", entityType: "admin_users", entityId: user.id, summary: `Created administrator ${email}` });
   return identity(user);
 }
 
-/** Changes name, role or active state. Never leaves the site without an active Super Administrator. */
-export async function updateAdmin(db: Database, actor: AdminIdentity, id: string, changes: { name?: string; role?: Role; isActive?: boolean }) {
+/** Changes the name or active state. Never leaves the site without an active administrator. */
+export async function updateAdmin(db: Database, actor: AdminIdentity, id: string, changes: { name?: string; isActive?: boolean }) {
   const [user] = await db.select().from(adminUsers).where(eq(adminUsers.id, id));
   if (!user) throw new AdminError("Administrator not found.");
-  if (id === actor.id && (changes.isActive === false || (changes.role && changes.role !== user.role)))
-    throw new AdminError("You cannot deactivate yourself or change your own role.");
-  const losesSuper = user.role === "super_admin" && user.isActive && ((changes.role && changes.role !== "super_admin") || changes.isActive === false);
-  if (losesSuper && (await countActiveSuperAdmins(db)) <= 1) throw new AdminError("There must always be at least one active Super Administrator.");
+  if (id === actor.id && changes.isActive === false) throw new AdminError("You cannot deactivate yourself.");
+  if (user.isActive && changes.isActive === false && (await countActiveAdmins(db)) <= 1)
+    throw new AdminError("There must always be at least one active administrator.");
   const name = changes.name?.trim();
   if (changes.name !== undefined && !name) throw new AdminError("Enter a name.");
   await db
     .update(adminUsers)
-    .set({ ...(name ? { name } : {}), ...(changes.role ? { role: changes.role } : {}), ...(changes.isActive !== undefined ? { isActive: changes.isActive } : {}), updatedAt: new Date() })
+    .set({ ...(name ? { name } : {}), ...(changes.isActive !== undefined ? { isActive: changes.isActive } : {}), updatedAt: new Date() })
     .where(eq(adminUsers.id, id));
-  if (changes.isActive === false || (changes.role && changes.role !== user.role)) await revokeUserSessions(db, id);
+  if (changes.isActive === false) await revokeUserSessions(db, id);
   const what = [
     name && name !== user.name ? "name" : null,
-    changes.role && changes.role !== user.role ? `role ${user.role} → ${changes.role}` : null,
     changes.isActive !== undefined && changes.isActive !== user.isActive ? (changes.isActive ? "reactivated" : "deactivated") : null,
   ].filter(Boolean);
   await logActivity(db, { actorId: actor.id, action: "admin.update", entityType: "admin_users", entityId: id, summary: `Updated ${user.email}: ${what.join(", ") || "no change"}` });
 }
 
-/** Sets a temporary password chosen by a Super Administrator; the account must change it and is signed out. */
+/** Sets a temporary password chosen by another administrator; the account must change it and is signed out. */
 export async function resetAdminPassword(db: Database, actor: AdminIdentity, id: string, temporaryPassword: string, cost = DEFAULT_COST) {
   const [user] = await db.select().from(adminUsers).where(eq(adminUsers.id, id));
   if (!user) throw new AdminError("Administrator not found.");

@@ -65,7 +65,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 export function AccessDenied() {
   return (
     <Card title="Access denied">
-      <p className="m-0 text-[15px] text-slate-700">Your role does not include this section. Ask a Super Administrator if you need access.</p>
+      <p className="m-0 text-[15px] text-slate-700">You do not have access to this section. Ask another administrator if you need it.</p>
     </Card>
   );
 }

@@ -3,14 +3,7 @@
 import { useActionState } from "react";
 import { createAdminAction, resetPasswordAction, updateAdminAction } from "@/lib/auth/actions";
 import { idle } from "@/lib/auth/form-state";
-import { roleLabels, roles, type Role } from "@/lib/auth/permissions";
 import { buttonClass, Field, FormMessage, inputClass, secondaryButtonClass } from "./ui";
-
-const roleOptions = roles.map((r) => (
-  <option key={r} value={r}>
-    {roleLabels[r]}
-  </option>
-));
 
 export function CreateAdminForm() {
   const [state, action, pending] = useActionState(createAdminAction, idle);
@@ -24,11 +17,6 @@ export function CreateAdminForm() {
         <Field label="Email address">
           <input className={inputClass} type="email" name="email" required autoComplete="off" />
         </Field>
-        <Field label="Role">
-          <select className={inputClass} name="role" defaultValue="editor">
-            {roleOptions}
-          </select>
-        </Field>
         <Field label="Temporary password" hint="At least 12 characters. Share it securely; they must change it at first sign-in.">
           <input className={inputClass} type="password" name="password" required minLength={12} maxLength={128} autoComplete="new-password" />
         </Field>
@@ -40,7 +28,7 @@ export function CreateAdminForm() {
   );
 }
 
-export function EditAdminForm({ admin, isSelf }: { admin: { id: string; name: string; role: Role; isActive: boolean }; isSelf: boolean }) {
+export function EditAdminForm({ admin, isSelf }: { admin: { id: string; name: string; isActive: boolean }; isSelf: boolean }) {
   const [state, action, pending] = useActionState(updateAdminAction, idle);
   const [resetState, resetAction, resetting] = useActionState(resetPasswordAction, idle);
   return (
@@ -56,12 +44,6 @@ export function EditAdminForm({ admin, isSelf }: { admin: { id: string; name: st
         <input type="hidden" name="id" value={admin.id} />
         <Field label="Name">
           <input className={inputClass} name="name" defaultValue={admin.name} required />
-        </Field>
-        <Field label="Role" hint={isSelf ? "You cannot change your own role." : undefined}>
-          <select className={inputClass} name="role" defaultValue={admin.role} disabled={isSelf}>
-            {roleOptions}
-          </select>
-          {isSelf ? <input type="hidden" name="role" value={admin.role} /> : null}
         </Field>
         <label className="mb-4 flex items-center gap-2 text-[14px]">
           <input type="checkbox" name="isActive" defaultChecked={admin.isActive} disabled={isSelf} />

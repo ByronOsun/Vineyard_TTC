@@ -32,7 +32,8 @@ import {
 
 // ---------------------------------------------------------------------------------------------- enums
 
-export const adminRole = pgEnum("admin_role", ["super_admin", "content_admin", "editor"]);
+/** One role (owner decision 2026-12-11): every administrator has full access. */
+export const adminRole = pgEnum("admin_role", ["admin"]);
 /** Article workflow uses all four; other content uses draft/published (archived = hidden but kept). */
 export const contentStatus = pgEnum("content_status", ["draft", "pending", "published", "archived"]);
 export const mediaStorage = pgEnum("media_storage", ["static", "local", "blob"]);

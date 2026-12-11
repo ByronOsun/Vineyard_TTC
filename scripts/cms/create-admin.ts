@@ -1,18 +1,18 @@
 /**
- * Creates the FIRST administrator (a Super Administrator). There is no registration page and no default account.
+ * Creates the FIRST administrator. There is no registration page and no default account.
  *
  *   npm run cms:create-admin
  *
  * - Asks for name, email and password interactively (the password is not echoed and never logged).
- * - Works only while no active Super Administrator exists; after that, administrators are created in the CMS
- *   (Administrators page) by a Super Administrator.
+ * - Works only while no active administrator exists; after that, administrators are created in the CMS
+ *   (Administrators page) by an administrator.
  * - Refuses remote (production) databases unless run with --production and
  *   CMS_CONFIRM_PRODUCTION_ADMIN=<database name> (a separate, approved step: docs/cms-authentication.md).
  */
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { createDatabase, databaseUrl, isLocalDatabase } from "../../lib/db/client";
-import { AdminError, countActiveSuperAdmins, createAdmin } from "../../lib/auth/service";
+import { AdminError, countActiveAdmins, createAdmin } from "../../lib/auth/service";
 
 function ask(question: string, hidden = false): Promise<string> {
   let muted = false;
@@ -48,12 +48,12 @@ async function main() {
 
   const { db, sql } = createDatabase(url, { max: 1 });
   try {
-    if ((await countActiveSuperAdmins(db)) > 0) {
-      console.error("A Super Administrator already exists. Create further administrators in the CMS (Administrators page).");
+    if ((await countActiveAdmins(db)) > 0) {
+      console.error("An administrator already exists. Create further administrators in the CMS (Administrators page).");
       process.exitCode = 1;
       return;
     }
-    console.log(`Create the first Super Administrator in "${dbName}" on ${target.hostname}.\n`);
+    console.log(`Create the first administrator in "${dbName}" on ${target.hostname}.\n`);
     const name = await ask("Name: ");
     const email = await ask("Email address: ");
     const password = await ask("Password (at least 12 characters, not shown): ", true);
@@ -63,8 +63,8 @@ async function main() {
       process.exitCode = 1;
       return;
     }
-    const admin = await createAdmin(db, { name, email, password, role: "super_admin" }, null);
-    console.log(`\nCreated Super Administrator ${admin.email}. Sign in at /admin/login.`);
+    const admin = await createAdmin(db, { name, email, password }, null);
+    console.log(`\nCreated administrator ${admin.email}. Sign in at /admin/login.`);
   } catch (e) {
     console.error(e instanceof AdminError ? e.message : e);
     process.exitCode = 1;

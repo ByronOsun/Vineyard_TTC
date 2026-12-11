@@ -25,12 +25,14 @@ Results recorded as each stage is completed. Everything was run locally (Docker 
 
 - 24 database tests: sign-in (generic errors, deactivated accounts), rate limits per email and per IP, lock-out,
   window expiry, no passwords in the log; sessions (hashed tokens, 30-minute idle and 8-hour absolute expiry,
-  sign-out, password change, deactivation); administrator safeguards; Server Actions refusing signed-out visitors
-  and Editors (including cross-user changes).
-- 16 unit tests: scrypt hashing and parameters, password rules, permission matrix, sidebar per role, safe redirects,
-  IP hashing, secret detection in log summaries.
+  sign-out, password change, deactivation); administrator safeguards; Server Actions refusing signed-out visitors,
+  deactivated accounts (including changes to someone else) and accounts with a temporary password.
+- 15 unit tests: scrypt hashing and parameters, password rules, the single Administrator role, sidebar, safe
+  redirects, IP hashing, secret detection in log summaries.
+- **Revised 11 December 2026 (owner decision):** one role only (Administrator). Migration 0002 converts existing
+  accounts; the role-specific tests were replaced by the checks above.
 - Browser (production build): signed-out redirect, wrong password, sign-in, cookie attributes
-  (`__Host-`, HttpOnly, Secure, SameSite=Strict), real dashboard figures, sign-out removes the cookie, Editor denied
+  (`__Host-`, HttpOnly, Secure, SameSite=Strict), real dashboard figures, sign-out removes the cookie, (before the one-role change) Editor denied
   on Administrators and Activity Logs, phone layout; no browser or server errors.
 
 ## Stage 3 — Public website integration
@@ -51,9 +53,9 @@ Results recorded as each stage is completed. Everything was run locally (Docker 
   | Identical (0 pixels differ, text identical) | 17 of 18 captures: home, About (desktop), Services, Vineyard Insights, the article, Contact, Publications, a book page, search results |
   | Text identical, 0.26 % of pixels differ | About on a phone: single text lines and the accordion's edge lines, about 1 px, localised to anti-aliasing. The current build renders the same position on every load; the markup of that section is unchanged. Attributed to rendering at capture time, not to content |
 
-  Two real differences were found by the comparison and fixed before this result: the order of book formats
-  (the database does not keep JSON key order; the checkout would have defaulted to Ebook), and a scroll-animation
-  timing artefact in the first baseline capture.
+  The comparison found one real difference, fixed before this result: the order of book formats (the database does
+  not keep JSON key order; the checkout would have defaulted to Ebook). A second difference in the first capture was
+  a scroll-animation timing artefact (an image that had not faded in yet), not a change; the slower capture removed it.
 - Build: every page prerendered from the database, no fallback used, no server errors.
 - **Database unavailable:** with `DATABASE_URL` pointing at a database that does not exist, the build succeeds
   (21 `[cms]` fallback messages in the server log) and every public page returns 200 with its full content; an

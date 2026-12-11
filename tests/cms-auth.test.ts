@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { safeAdminPath } from "@/lib/auth/cookie";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/auth/password";
-import { assertCan, can, ForbiddenError, permissions, roles } from "@/lib/auth/permissions";
+import { assertCan, can, ForbiddenError, permissions, roleLabels, roles } from "@/lib/auth/permissions";
 import { hashIp } from "@/lib/auth/secret";
 import { assertNoSecrets } from "@/lib/cms/activity";
 import { adminNav } from "@/lib/admin/nav";
@@ -37,24 +37,20 @@ describe("password hashing (scrypt)", () => {
   });
 });
 
-describe("roles and permissions", () => {
-  it("gives the Super Administrator every permission", () => {
-    for (const p of permissions) expect(can("super_admin", p), p).toBe(true);
+describe("access (one role: Administrator)", () => {
+  it("has exactly one role, labelled Administrator, with every permission", () => {
+    expect(roles).toEqual(["admin"]);
+    expect(roleLabels.admin).toBe("Administrator");
+    for (const p of permissions) expect(can("admin", p), p).toBe(true);
   });
-  it("lets Content Administrators publish, but not delete, manage administrators or change settings", () => {
-    expect(can("content_admin", "content.publish")).toBe(true);
-    expect(can("content_admin", "seo.edit")).toBe(true);
-    for (const p of ["content.delete", "admins.manage", "settings.edit", "activity.view", "media.delete"] as const) expect(can("content_admin", p), p).toBe(false);
+  it("refuses anything that is not a known role", () => {
+    expect(can("editor" as never, "content.edit")).toBe(false);
+    expect(() => assertCan("super_admin" as never, "admins.manage")).toThrow(ForbiddenError);
   });
-  it("limits Editors to drafts, submissions and uploads", () => {
-    expect(permissions.filter((p) => can("editor", p))).toEqual(["dashboard.view", "content.edit", "content.submit", "media.upload"]);
-    expect(() => assertCan("editor", "content.publish")).toThrow(ForbiddenError);
-  });
-  it("shows each sidebar section only to roles with its permission", () => {
-    const visible = (role: (typeof roles)[number]) => adminNav.filter((i) => i.ready && can(role, i.permission)).map((i) => i.label);
-    expect(visible("editor")).not.toContain("Administrators");
-    expect(visible("editor")).not.toContain("Activity Logs");
-    expect(visible("super_admin")).toContain("Administrators");
+  it("shows every finished sidebar section to an administrator", () => {
+    const visible = adminNav.filter((i) => i.ready && can("admin", i.permission)).map((i) => i.label);
+    expect(visible).toEqual(adminNav.filter((i) => i.ready).map((i) => i.label));
+    expect(visible).toContain("Administrators");
   });
 });
 

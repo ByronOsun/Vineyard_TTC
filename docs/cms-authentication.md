@@ -12,40 +12,29 @@ npm run cms:create-admin                    # in an interactive terminal
 
 The command asks for a name, email address and password (typed, not echoed, never passed as an argument or logged).
 
-- It creates a **Super Administrator**, and works only while no active Super Administrator exists.
-- After that, administrators are created in the CMS (**Administrators** page) by a Super Administrator.
+- It creates the first **Administrator**, and works only while no active administrator exists.
+- After that, administrators are created in the CMS (**Administrators** page) by an administrator.
 - It refuses a remote (production) database unless run with `--production` and
   `CMS_CONFIRM_PRODUCTION_ADMIN=<database name>`. Creating the production administrator is a separate, approved step
   ([cms-deployment.md](cms-deployment.md)).
 
-## Roles
+## Access: one role
 
-Defined in [`lib/auth/permissions.ts`](../lib/auth/permissions.ts) (fixed in code, reviewed like any other code).
+Owner decision (11 December 2026): there is **one role, Administrator**, with full access to the CMS. The Content
+Administrator and Editor roles of the original brief were removed, and with them the approval step for editors.
 
-| Permission | Super Administrator | Content Administrator | Editor |
-|---|:---:|:---:|:---:|
-| View the dashboard | ✓ | ✓ | ✓ |
-| Create and edit drafts (`content.edit`) | ✓ | ✓ | ✓ |
-| Submit drafts for approval (`content.submit`) | ✓ | ✓ | ✓ |
-| Publish, unpublish, approve (`content.publish`) | ✓ | ✓ | |
-| Restore earlier versions (`content.restore`) | ✓ | ✓ | |
-| Permanently delete content (`content.delete`) | ✓ | | |
-| SEO (`seo.edit`) and navigation (`navigation.edit`) | ✓ | ✓ | |
-| Upload images (`media.upload`) | ✓ | ✓ | ✓ |
-| Delete unused images (`media.delete`) | ✓ | | |
-| Website settings: organisation, contact, social, footer (`settings.edit`) | ✓ | | |
-| Contact enquiries and book orders (`enquiries.view`, `enquiries.manage`) | ✓ | ✓ | |
-| Administrators (`admins.manage`) | ✓ | | |
-| Activity logs (`activity.view`) | ✓ | | |
+The permission names in [`lib/auth/permissions.ts`](../lib/auth/permissions.ts) are kept, so every admin page and
+Server Action still states what it needs and checks it on the server (`requireSession`, `can`, and `authorise` in
+[`lib/auth/actions.ts`](../lib/auth/actions.ts)). An administrator is refused when:
 
-The sidebar shows only the sections a role may use. That is a convenience; the protection is on the server:
-every admin page checks the session and permission (`requireSession`, `can`), and every Server Action checks them
-again itself (`authorise` in [`lib/auth/actions.ts`](../lib/auth/actions.ts)). Denied attempts are logged
-(`access.denied`).
+- there is no valid session (signed out, expired, revoked);
+- the account is deactivated (its sessions end immediately);
+- the account still has a temporary password (only the My account page works until it is changed).
 
-Safeguards: an administrator cannot change their own role or deactivate themselves; the last active Super
-Administrator cannot be demoted or deactivated. Accounts are deactivated, not deleted, so the activity log keeps its
-history.
+Refused attempts are logged (`access.denied`).
+
+Safeguards: an administrator cannot deactivate themselves; the last active administrator cannot be deactivated.
+Accounts are deactivated, not deleted, so the activity log keeps its history.
 
 ## Passwords
 
@@ -53,7 +42,7 @@ history.
   (OWASP parameters). Parameters are stored with each hash so they can be raised later.
 - **Rules:** 12–128 characters; not a single repeated character; not containing the email name; common words only
   in long passphrases.
-- **Temporary passwords:** a Super Administrator can create an account or reset a password with a temporary password.
+- **Temporary passwords:** an administrator can create an account or reset a password with a temporary password.
   The account is signed out everywhere and must choose its own password before using the CMS.
 - **Changing a password** (My account) requires the current password and ends every session of the account; the
   browser that made the change is signed in again with a fresh session.
@@ -66,7 +55,7 @@ history.
 | Cookie | `__Host-vtc_admin` in production (`vtc_admin` in development): `HttpOnly`, `Secure` (production), `SameSite=Strict`, `Path=/` |
 | Idle timeout | 30 minutes without activity |
 | Absolute lifetime | 8 hours after sign-in |
-| Ends when | signing out, the password changes, the account is deactivated or its role changes |
+| Ends when | signing out, the password changes, or the account is deactivated |
 
 Sessions are checked on the server on every admin request (`lib/auth/dal.ts`). The proxy only redirects visitors
 without any session cookie to the login page early; it is never the protection.

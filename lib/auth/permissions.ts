@@ -1,35 +1,27 @@
 /**
- * Role-based access control. The three roles and what each may do are fixed here (reviewed in code, not editable
- * in the database). Every Server Action and admin page checks a permission on the server; hiding a menu item is
- * never the protection.
+ * Access control. Owner decision (2026-12-11): there is ONE role, "Administrator", with full access to the CMS.
+ *
+ * The permission names are kept so that every admin page and Server Action still states and checks what it needs
+ * on the server (signed in, active, password not pending a change). If more roles are ever wanted, they are added
+ * here without touching the pages.
  */
-export const roles = ["super_admin", "content_admin", "editor"] as const;
+export const roles = ["admin"] as const;
 export type Role = (typeof roles)[number];
 
 export const roleLabels: Record<Role, string> = {
-  super_admin: "Super Administrator",
-  content_admin: "Content Administrator",
-  editor: "Editor",
+  admin: "Administrator",
 };
 
 export const permissions = [
   "dashboard.view",
-  /** Create and edit drafts of any content. */
   "content.edit",
-  /** Submit drafts for approval (editors). */
-  "content.submit",
-  /** Publish, unpublish and approve submitted drafts. */
   "content.publish",
-  /** Permanently delete content. */
   "content.delete",
-  /** Restore an earlier version. */
   "content.restore",
   "seo.edit",
   "navigation.edit",
   "media.upload",
-  /** Delete unused images. */
   "media.delete",
-  /** Organisation, contact, social, footer and general settings. */
   "settings.edit",
   "enquiries.view",
   "enquiries.manage",
@@ -39,32 +31,15 @@ export const permissions = [
 export type Permission = (typeof permissions)[number];
 
 const matrix: Record<Role, readonly Permission[]> = {
-  // Full access, including administrators, permissions, website settings, publishing and deletion.
-  super_admin: permissions,
-  // Pages, home sections, services, team, articles, images and SEO; publishes content. No deletion of content,
-  // no administrators, no website settings (brief §5).
-  content_admin: [
-    "dashboard.view",
-    "content.edit",
-    "content.submit",
-    "content.publish",
-    "content.restore",
-    "seo.edit",
-    "navigation.edit",
-    "media.upload",
-    "enquiries.view",
-    "enquiries.manage",
-  ],
-  // Creates and edits content, uploads media, saves drafts and submits them for approval.
-  editor: ["dashboard.view", "content.edit", "content.submit", "media.upload"],
+  admin: permissions,
 };
 
 export function can(role: Role, permission: Permission): boolean {
-  return matrix[role].includes(permission);
+  return matrix[role]?.includes(permission) ?? false;
 }
 
 export function permissionsOf(role: Role): readonly Permission[] {
-  return matrix[role];
+  return matrix[role] ?? [];
 }
 
 export class ForbiddenError extends Error {

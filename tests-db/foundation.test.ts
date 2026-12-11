@@ -63,7 +63,7 @@ describe("migrations", () => {
   });
 
   it("enforce constraints: lower-case admin email, https social links, order quantity", async () => {
-    await expect(db.insert(t.adminUsers).values({ email: "Admin@Example.com", name: "A", passwordHash: "x", role: "editor" })).rejects.toThrow();
+    await expect(db.insert(t.adminUsers).values({ email: "Admin@Example.com", name: "A", passwordHash: "x", role: "admin" })).rejects.toThrow();
     const [member] = await db.insert(t.teamMembers).values({ position: 99, name: "Constraint Test", role: "R" }).returning();
     await expect(db.insert(t.teamMemberLinks).values({ memberId: member.id, network: "x", url: "http://insecure.example" })).rejects.toThrow();
     await db.delete(t.teamMembers).where(eq(t.teamMembers.id, member.id));

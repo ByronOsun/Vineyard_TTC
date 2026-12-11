@@ -4,13 +4,11 @@ import { faPhone } from "@fortawesome/free-solid-svg-icons";
 import Image from "next/image";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
-import { images } from "@/lib/images";
-import { contact } from "@/lib/site";
+import type { SiteImage, SiteSettings } from "@/lib/cms/types";
 import s from "./Poster.module.css";
 
 /** Logo top-left; WhatsApp, phone and email top-right (the poster's contact column). */
-export function PosterTopBar() {
-  const logo = images.logo;
+export function PosterTopBar({ logo, contact }: { logo: SiteImage; contact: SiteSettings["contact"] }) {
   const items = [
     { icon: faWhatsapp, label: contact.phoneDisplay, href: contact.whatsappHref, aria: `WhatsApp: ${contact.phoneDisplay}`, external: true },
     { icon: faPhone, label: "Call us", href: contact.phoneHref, aria: `Call ${contact.phoneDisplay}`, external: false },

@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { images } from "@/lib/images";
+import type { NavItem, SiteImage, SiteSettings } from "@/lib/cms/types";
 import { MainNav } from "./MainNav";
 import { OffCanvas } from "./OffCanvas";
 import { StickyHeader } from "./StickyHeader";
@@ -10,8 +10,17 @@ import { StickyHeader } from "./StickyHeader";
  * sized to fit the header) and a right column that vertically centres the main menu and the off-canvas toggler.
  * Header height 86px / 50px (576–991px) / 40px.
  */
-export function Header() {
-  const logo = images.logo;
+export function Header({
+  logo,
+  items,
+  contact,
+  social,
+}: {
+  logo: SiteImage;
+  items: NavItem[];
+  contact: SiteSettings["contact"];
+  social: SiteSettings["social"];
+}) {
   return (
     <StickyHeader>
       <div className="container-bs">
@@ -33,8 +42,8 @@ export function Header() {
             </div>
           </div>
           <div className="flex flex-auto items-center justify-end px-[15px]">
-            <MainNav />
-            <OffCanvas />
+            <MainNav items={items} />
+            <OffCanvas items={items} contact={contact} social={social} />
           </div>
         </div>
       </div>

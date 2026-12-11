@@ -1,0 +1,124 @@
+import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
+import { getDatabase } from "@/lib/db";
+import type { Database } from "@/lib/db/client";
+import * as fallback from "./fallback";
+import * as read from "./read";
+import type { PageSeo } from "./types";
+
+/**
+ * Public content access layer. Pages and components call these functions; they never query the database.
+ *
+ * - Results are cached (`'use cache'`, longest lifetime) and tagged, so pages stay in the prerendered static shell.
+ *   Publishing in the CMS invalidates the relevant tags (`revalidateTag` / `updateTag`), so changes appear without a
+ *   new deployment.
+ * - Only published content is returned (lib/cms/read.ts).
+ * - If the database cannot be reached or content is incomplete, the error is logged (never shown to visitors) and the
+ *   built-in content (lib/cms/fallback.ts) is served, cached for minutes only so the site recovers by itself.
+ */
+
+export const cmsTags = {
+  all: "cms",
+  settings: "cms:settings",
+  navigation: "cms:navigation",
+  media: "cms:media",
+  page: (key: string) => `cms:page:${key}`,
+  slides: "cms:slides",
+  counters: "cms:counters",
+  services: "cms:services",
+  team: "cms:team",
+  articles: "cms:articles",
+  books: "cms:books",
+  seo: "cms:seo",
+} as const;
+
+async function load<T>(what: string, fromDb: (db: Database) => Promise<T>, builtIn: () => T): Promise<T> {
+  try {
+    const value = await fromDb(getDatabase());
+    cacheLife("max");
+    return value;
+  } catch (error) {
+    console.error(`[cms] ${what}: database content unavailable, serving the built-in content (${error instanceof Error ? error.message : String(error)})`);
+    cacheLife("minutes");
+    return builtIn();
+  }
+}
+
+export async function getSiteSettings() {
+  "use cache";
+  cacheTag(cmsTags.all, cmsTags.settings, cmsTags.media);
+  return load("settings", read.readSettings, fallback.fallbackSettings);
+}
+
+export async function getNavigation() {
+  "use cache";
+  cacheTag(cmsTags.all, cmsTags.navigation);
+  return load("navigation", read.readNavigation, fallback.fallbackNavigation);
+}
+
+export async function getHomeContent() {
+  "use cache";
+  cacheTag(cmsTags.all, cmsTags.page("home"), cmsTags.slides, cmsTags.media);
+  return load("home", read.readHome, fallback.fallbackHome);
+}
+
+export async function getAboutContent() {
+  "use cache";
+  cacheTag(cmsTags.all, cmsTags.page("about"), cmsTags.counters, cmsTags.team, cmsTags.media);
+  return load("about", read.readAbout, fallback.fallbackAbout);
+}
+
+export async function getServicesContent() {
+  "use cache";
+  cacheTag(cmsTags.all, cmsTags.page("services"), cmsTags.services, cmsTags.media);
+  return load("services", read.readServices, fallback.fallbackServices);
+}
+
+export async function getInsightsContent() {
+  "use cache";
+  cacheTag(cmsTags.all, cmsTags.page("vineyard-insights"), cmsTags.articles, cmsTags.media);
+  return load("insights", read.readInsights, fallback.fallbackInsights);
+}
+
+export async function getArticle(slug: string) {
+  return (await getInsightsContent()).articles.find((a) => a.slug === slug);
+}
+
+export async function getPublicationsContent() {
+  "use cache";
+  cacheTag(cmsTags.all, cmsTags.page("publications"), cmsTags.books, cmsTags.media);
+  return load("publications", read.readPublications, fallback.fallbackPublications);
+}
+
+export async function getBook(slug: string) {
+  return (await getPublicationsContent()).books.find((b) => b.slug === slug);
+}
+
+export async function getContactContent() {
+  "use cache";
+  cacheTag(cmsTags.all, cmsTags.page("contact"));
+  return load("contact", read.readContact, fallback.fallbackContact);
+}
+
+export async function getSeo(kind: "page" | "article" | "book", key: string): Promise<PageSeo | null> {
+  "use cache";
+  cacheTag(cmsTags.all, cmsTags.seo, cmsTags.media);
+  return load(`seo ${kind}/${key}`, (db) => read.readSeo(db, kind, key), () => fallback.fallbackSeo(kind, key));
+}
+
+/** Site-search index of the published content (rebuilt whenever any CMS content is published). */
+export async function getSearchIndex() {
+  "use cache";
+  cacheTag(cmsTags.all);
+  cacheLife("max");
+  const { buildIndexFrom } = await import("@/lib/search");
+  const [home, about, services, insights, contact, settings] = await Promise.all([
+    getHomeContent(),
+    getAboutContent(),
+    getServicesContent(),
+    getInsightsContent(),
+    getContactContent(),
+    getSiteSettings(),
+  ]);
+  return buildIndexFrom({ home, about, services, insights, contact, settings });
+}

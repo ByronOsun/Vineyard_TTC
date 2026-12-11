@@ -1,20 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
-import { books } from "@/lib/content/books";
-import { articles } from "@/lib/content/insights";
+import { publishedSlugs } from "@/lib/cms/slugs";
 import { legacyRedirect } from "@/lib/legacy-redirects";
 
-const articleSlugs = new Set(articles.map((a) => a.slug));
-const bookSlugs = new Set(books.map((b) => b.slug));
 /** A path no route matches, so the app's not-found page renders with a real 404 status. */
 const NOT_FOUND_PATH = "/__not-found";
 
 /**
  * 1. 301-redirects URLs of the original Joomla site to the new routes (docs/route-mapping.md).
- * 2. Returns a real 404 for unknown article and book slugs. With Cache Components the page shell streams first,
+ * 2. Returns a real 404 for article and book slugs that are not published in the CMS (lib/cms/slugs.ts). With Cache Components the page shell streams first,
  *    so notFound() inside the page could only produce a 200 with noindex; this check runs before streaming.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   // Admin area: an optimistic check only (is there a session cookie at all?), to send signed-out visitors to the
@@ -31,13 +28,13 @@ export function proxy(request: NextRequest) {
 
   const article = /^\/vineyard-insights\/([^/]+)\/?$/.exec(pathname);
   if (article) {
-    if (articleSlugs.has(safeDecode(article[1]) ?? "")) return NextResponse.next();
+    if ((await publishedSlugs()).articles.has(safeDecode(article[1]) ?? "")) return NextResponse.next();
     return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
   }
 
   const book = /^\/publications\/([^/]+)\/?$/.exec(pathname);
   if (book) {
-    if (bookSlugs.has(safeDecode(book[1]) ?? "")) return NextResponse.next();
+    if ((await publishedSlugs()).books.has(safeDecode(book[1]) ?? "")) return NextResponse.next();
     return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
   }
 

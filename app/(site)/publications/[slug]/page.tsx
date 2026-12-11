@@ -11,27 +11,24 @@ import { CoverArt } from "@/components/books/CoverArt";
 import { FlipBook } from "@/components/books/FlipBook";
 import { Icon } from "@/components/ui/Icon";
 import { QuoteMarks } from "@/components/ui/QuoteMarks";
-import { books, formatLabels, formatPrice, getBook, type Book, type BookFormat } from "@/lib/content/books";
+import { getBook, getPublicationsContent, getSeo, getSiteSettings } from "@/lib/cms/content";
+import { buildMetadata } from "@/lib/cms/metadata";
+import type { BookContent as Book } from "@/lib/cms/types";
+import { bookFormatOrder, formatLabels, formatPrice } from "@/lib/content/books";
 import { issueFormToken } from "@/lib/contact/spam";
 import { whatsappOrderHref } from "@/lib/orders/whatsapp";
-import { sharedOpenGraph } from "@/lib/seo";
 
 /** Every book page is prerendered; unknown slugs get a 404. */
-export function generateStaticParams() {
-  return books.map((b) => ({ slug: b.slug }));
+export async function generateStaticParams() {
+  return (await getPublicationsContent()).books.map((b) => ({ slug: b.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/publications/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const book = getBook(slug);
+  const book = await getBook(slug);
   if (!book) return {};
-  const url = `/publications/${book.slug}`;
-  return {
-    title: book.title,
-    description: book.tagline,
-    alternates: { canonical: url },
-    openGraph: { ...sharedOpenGraph, title: book.title, description: book.tagline, url },
-  };
+  const [seo, settings] = await Promise.all([getSeo("book", slug), getSiteSettings()]);
+  return buildMetadata(seo, settings, `/publications/${book.slug}`, book.title);
 }
 
 /** Decorative fingerprint arcs behind the quote (as on the reference design). */
@@ -78,10 +75,10 @@ export default function BookPage({ params }: PageProps<"/publications/[slug]">) 
 
 async function BookDetails({ params }: { params: PageProps<"/publications/[slug]">["params"] }) {
   const { slug } = await params;
-  const book = getBook(slug);
+  const book = await getBook(slug);
   if (!book) notFound();
-  const offered = (Object.keys(book.formats) as BookFormat[]).filter((f) => book.formats[f].available);
-  const others = books.filter((b) => b.slug !== book.slug);
+  const offered = bookFormatOrder.filter((f) => book.formats[f].available);
+  const others = (await getPublicationsContent()).books.filter((b) => b.slug !== book.slug);
 
   return (
     <>

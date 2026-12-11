@@ -1,12 +1,11 @@
 import Image from "next/image";
-import { clients } from "@/lib/content/shared";
-import { images } from "@/lib/images";
+import type { AboutContent } from "@/lib/cms/types";
 
 /**
  * "Our Clients" section (Home and About): centred 28px title (section-title, 50px below), then the four
  * logos in Bootstrap "col-sm-3" columns, each image filling its column (sppb-img-responsive), as on the original.
  */
-export function Clients() {
+export function Clients({ clients }: { clients: NonNullable<AboutContent["clients"]> }) {
   return (
     <section id="clients" className="sppb-section py-[75px]">
       <div className="container-bs">
@@ -16,10 +15,9 @@ export function Clients() {
         <div className="sppb-row">
           <div className="sppb-col">
             <div className="sppb-row text-left">
-              {clients.logos.map((key) => {
-                const img = images[key];
+              {clients.logos.map((img, i) => {
                 return (
-                  <div key={key} className="w-full px-[15px] sm:w-1/4">
+                  <div key={`${img.src}-${i}`} className="w-full px-[15px] sm:w-1/4">
                     <Image src={img.src} width={img.width} height={img.height} alt={img.alt} sizes="(min-width: 576px) 330px, 100vw" className="block w-full" />
                   </div>
                 );

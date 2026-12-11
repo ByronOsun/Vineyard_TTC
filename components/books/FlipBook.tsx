@@ -3,7 +3,7 @@
 import { faChevronLeft, faChevronRight } from "@fortawesome/free-solid-svg-icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
-import type { Book } from "@/lib/content/books";
+import type { BookContent as Book } from "@/lib/cms/types";
 import { CoverArt } from "./CoverArt";
 import s from "./Books.module.css";
 

@@ -4,7 +4,8 @@ import { faWhatsapp } from "@fortawesome/free-brands-svg-icons";
 import { faCartShopping, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { formatLabels, formatPrice, type Book, type BookFormat } from "@/lib/content/books";
+import { bookFormatOrder, formatLabels, formatPrice, type BookFormat } from "@/lib/content/books";
+import type { BookContent as Book } from "@/lib/cms/types";
 import { whatsappOrderHref } from "@/lib/orders/whatsapp";
 import { HONEYPOT_FIELD } from "@/lib/contact/form-state";
 import { placeOrder } from "@/lib/orders/actions";
@@ -28,7 +29,7 @@ export function CheckoutDialog({ book, token, initialKey }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [state, action, pending] = useActionState<OrderFormState, FormData>(placeOrder, initialOrderState);
   const [idempotencyKey, setIdempotencyKey] = useState(initialKey);
-  const available = (Object.keys(book.formats) as BookFormat[]).filter((f) => book.formats[f].available);
+  const available = bookFormatOrder.filter((f) => book.formats[f].available);
   const [format, setFormat] = useState<BookFormat>(available[0] ?? "hardcopy");
   const id = useId();
   const titleId = `${id}-title`;

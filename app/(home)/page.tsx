@@ -1,45 +1,48 @@
 import type { Metadata } from "next";
 import { Poster } from "@/components/landing/Poster";
-import { home } from "@/lib/content/home";
-import { images } from "@/lib/images";
-import { contact, site } from "@/lib/site";
-import { isConfigured, socialLinks } from "@/lib/social";
-import { sharedOpenGraph } from "@/lib/seo";
+import { getHomeContent, getNavigation, getSeo, getSiteSettings } from "@/lib/cms/content";
+import { buildMetadata } from "@/lib/cms/metadata";
+import type { SiteSettings } from "@/lib/cms/types";
+import { isConfigured } from "@/lib/social";
+import { site } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: home.title,
-  alternates: { canonical: "/" },
-  openGraph: { ...sharedOpenGraph, title: home.title, url: "/" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const [seo, settings, home] = await Promise.all([getSeo("page", "home"), getSiteSettings(), getHomeContent()]);
+  return buildMetadata(seo, settings, "/", home.title);
+}
 
 /**
- * schema.org Organization data. Only facts published on the site itself (name, address, logo, phone, email,
- * configured social profiles); no ratings, credentials or other claims are added.
+ * schema.org Organization data. Only facts published on the site itself (name, logo, phone, email, configured
+ * social profiles); no ratings, credentials or other claims are added.
  */
-const organizationJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: site.name,
-  url: site.url,
-  logo: `${site.url}${images.logo.src}`,
-  email: contact.email,
-  telephone: contact.phoneHref.replace("tel:", ""),
-  sameAs: socialLinks.filter(isConfigured).map((s) => s.href),
-};
+function organizationJsonLd(settings: SiteSettings) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: settings.organisation.name,
+    url: site.url,
+    // Site paths become absolute; uploaded images (Blob) already have a full URL.
+    logo: settings.logo.src.startsWith("/") ? `${site.url}${settings.logo.src}` : settings.logo.src,
+    email: settings.contact.email,
+    telephone: settings.contact.phoneHref.replace("tel:", ""),
+    sameAs: settings.social.filter(isConfigured).map((s) => s.href),
+  };
+}
 
 /**
  * Home: one full-screen poster that does not scroll. The former home sections are components
- * (components/home/sections/) shown on the pages the poster links to: About and Services.
+ * (components/home/sections/) shown on the pages the poster links to: About and Services. Content from the CMS.
  */
-export default function HomePage() {
+export default async function HomePage() {
+  const [home, navigation, settings] = await Promise.all([getHomeContent(), getNavigation(), getSiteSettings()]);
   return (
     <>
       <script
         type="application/ld+json"
         // "<" is escaped so the JSON can never close the script element.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd(settings)).replace(/</g, "\\u003c") }}
       />
-      <Poster />
+      <Poster home={home} menu={navigation.landing} settings={settings} />
     </>
   );
 }

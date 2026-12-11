@@ -2,13 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { Divider } from "@/components/sppb/Divider";
 import { Wow } from "@/components/sppb/Wow";
-import { home } from "@/lib/content/home";
-import { images } from "@/lib/images";
+import type { ServicesContent } from "@/lib/cms/types";
 
 /** "Who we are": image left, text and button right (padding 75px). */
-export function WhoWeAre() {
-  const { whoWeAre } = home;
-  const img = images[whoWeAre.image];
+export function WhoWeAre({ whoWeAre }: { whoWeAre: NonNullable<ServicesContent["whoWeAre"]> }) {
+  const img = whoWeAre.image;
   return (
     <section className="sppb-section py-[75px]">
       <div className="container-bs">

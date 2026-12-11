@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { searchText } from "@/lib/content/search";
+import { getSearchIndex } from "@/lib/cms/content";
 import { search, tokenise } from "@/lib/search";
 
 export const metadata: Metadata = {
@@ -58,7 +59,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/search">["s
   const sp = await searchParams;
   const raw = Array.isArray(sp.q) ? sp.q[0] : sp.q;
   const q = (raw ?? "").trim().slice(0, 200);
-  const results = q ? search(q) : [];
+  const results = q ? search(q, await getSearchIndex()) : [];
   const terms = tokenise(q);
 
   return (

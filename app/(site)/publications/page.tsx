@@ -3,19 +3,20 @@ import Link from "next/link";
 import { BookCallHero } from "@/components/books/BookCallHero";
 import s from "@/components/books/Books.module.css";
 import { CoverArt } from "@/components/books/CoverArt";
-import { books, formatPrice, publications } from "@/lib/content/books";
-import { sharedOpenGraph } from "@/lib/seo";
+import { getPublicationsContent, getSeo, getSiteSettings } from "@/lib/cms/content";
+import { buildMetadata } from "@/lib/cms/metadata";
+import type { BookContent } from "@/lib/cms/types";
+import { bookFormatOrder, formatPrice } from "@/lib/content/books";
 
-export const metadata: Metadata = {
-  title: publications.title,
-  description: publications.description,
-  alternates: { canonical: "/publications" },
-  openGraph: { ...sharedOpenGraph, title: publications.title, url: "/publications", description: publications.description },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const [seo, settings, { intro }] = await Promise.all([getSeo("page", "publications"), getSiteSettings(), getPublicationsContent()]);
+  return buildMetadata(seo, settings, "/publications", intro.title);
+}
 
 /** Lowest set price of a book, for the catalogue card ("Price on request" while none is set). */
-function priceLine(formats: (typeof books)[number]["formats"]) {
-  const prices = Object.values(formats)
+function priceLine(formats: BookContent["formats"]) {
+  const prices = bookFormatOrder
+    .map((f) => formats[f])
     .filter((f) => f.available && f.price !== null)
     .map((f) => f.price as number);
   return prices.length ? `From ${formatPrice(Math.min(...prices))}` : formatPrice(null);
@@ -25,7 +26,8 @@ function priceLine(formats: (typeof books)[number]["formats"]) {
  * Publications catalogue: the "incoming call" hero (each book calls in turn; answering shows a short
  * description and "Read more"), then every book as a card.
  */
-export default function PublicationsPage() {
+export default async function PublicationsPage() {
+  const { intro: publications, books } = await getPublicationsContent();
   return (
     <>
       <BookCallHero

@@ -5,9 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { subNav } from "@/lib/nav";
+import type { NavItem } from "@/lib/cms/types";
 import { SubNavLink } from "./SubNavLink";
-import { mainNav } from "@/lib/site";
 
 /** True when `href` is the current section (the original highlights the active top-level item). */
 export function isActive(pathname: string, href: string) {
@@ -22,7 +21,7 @@ const subLinkClass =
  * Desktop menu (≥992px) on the blue header: 14px items, line-height = header height (86px). Items with a
  * dropdown (lib/nav.ts) open it on hover, and on the chevron button for keyboard and touch (Escape closes it).
  */
-export function MainNav() {
+export function MainNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   // The open dropdown remembers the page it was opened on, so it counts as closed once the page changes.
   const [openState, setOpenState] = useState<{ href: string; path: string } | null>(null);
@@ -44,12 +43,12 @@ export function MainNav() {
   return (
     <nav ref={navRef} aria-label="Main Navigation" className="hidden lg:flex">
       <ul className="relative z-[99] -ml-[15px] my-0 block list-none p-0">
-        {mainNav.map((item, i) => {
+        {items.map((item, i) => {
           const active = isActive(pathname, item.href);
-          const children = subNav[item.href];
+          const children = item.children?.length ? item.children : undefined;
           const isOpen = open === item.href;
           const menuId = `${baseId}-${i}`;
-          const last = i === mainNav.length - 1;
+          const last = i === items.length - 1;
           return (
             <li
               key={item.href}

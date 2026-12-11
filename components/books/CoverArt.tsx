@@ -1,6 +1,5 @@
 import Image from "next/image";
-import type { Book } from "@/lib/content/books";
-import { images } from "@/lib/images";
+import type { BookContent as Book } from "@/lib/cms/types";
 import s from "./Books.module.css";
 
 type Props = {
@@ -19,7 +18,7 @@ type Props = {
  */
 export function CoverArt({ book, sizes, decorative = false, priority, eager, className = "" }: Props) {
   if (book.cover) {
-    const img = images[book.cover];
+    const img = book.cover;
     return (
       <Image
         src={img.src}

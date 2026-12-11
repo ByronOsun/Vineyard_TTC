@@ -12,18 +12,15 @@ import { ImageCarousel } from "@/components/sppb/ImageCarousel";
 import { Wow } from "@/components/sppb/Wow";
 import { Icon } from "@/components/ui/Icon";
 import { WhatsAppNumber } from "@/components/ui/WhatsAppNumber";
-import { services } from "@/lib/content/services";
-import { whatsappBlock } from "@/lib/content/shared";
-import { images } from "@/lib/images";
-import { sharedOpenGraph } from "@/lib/seo";
+import { getSeo, getServicesContent, getSiteSettings } from "@/lib/cms/content";
+import { buildMetadata } from "@/lib/cms/metadata";
+import type { SiteSettings } from "@/lib/cms/types";
 
-export const metadata: Metadata = {
-  title: services.title,
-  // Verbatim heading from the page ("What we offer"), so the description is unique to this page.
-  description: services.whatWeOffer.heading,
-  alternates: { canonical: "/services" },
-  openGraph: { ...sharedOpenGraph, title: services.title, url: "/services", description: services.whatWeOffer.heading },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const [seo, settings, services] = await Promise.all([getSeo("page", "services"), getSiteSettings(), getServicesContent()]);
+  // Description: the "What we offer" heading (unique to this page), as stored in the CMS SEO fields.
+  return buildMetadata(seo, settings, "/services", services.title);
+}
 
 const featureIcons = {
   "chalkboard-user": faChalkboardUser,
@@ -51,27 +48,46 @@ function BlockNumber({ number, title, children }: { number: string; title: strin
   );
 }
 
-/** Services: the original SP Page Builder page, section by section (paddings and colours from its inline CSS). */
-export default function ServicesPage() {
-  const { hero, whatWeOffer, keyFocus, getACopy } = services;
-  const heroImage = images[hero.image];
-  const award = images[whatWeOffer.image];
-  const training = images[keyFocus.image];
-  const [first, ...rest] = keyFocus.items;
-  const columns = [whatWeOffer.items.slice(0, 2), whatWeOffer.items.slice(2, 4)];
+/** Services: the original SP Page Builder page, section by section (paddings and colours from its inline CSS). Content from the CMS. */
+export default async function ServicesPage() {
+  const [content, settings] = await Promise.all([getServicesContent(), getSiteSettings()]);
+  const { hero, whatWeOffer, keyFocus, getACopy, features, whoWeAre, offerCards, bookSession } = content;
 
   return (
     <>
-      {/* Hero: background photo (cover, centred) with a 50% black overlay (padding 100px 0) */}
-      <section className="sppb-section overflow-hidden py-[100px]">
-        <Image src={heroImage.src} alt="" fill priority sizes="100vw" className="object-cover object-center" />
-        <div className="sppb-row-overlay bg-black/50" />
-        <div className="container-bs text-center">
-          <h2 className="m-0 inline-block align-top text-white">{hero.heading}</h2>
-        </div>
-      </section>
+      {hero ? (
+        /* Hero: background photo (cover, centred) with a 50% black overlay (padding 100px 0) */
+        <section className="sppb-section overflow-hidden py-[100px]">
+          <Image src={hero.image.src} alt="" fill priority sizes="100vw" className="object-cover object-center" />
+          <div className="sppb-row-overlay bg-black/50" />
+          <div className="container-bs text-center">
+            <h2 className="m-0 inline-block align-top text-white">{hero.heading}</h2>
+          </div>
+        </section>
+      ) : null}
 
-      {/* What we offer (background #F9F9F9, padding 70px 0 20px) */}
+      {whatWeOffer ? <WhatWeOfferGrid whatWeOffer={whatWeOffer} /> : null}
+      {keyFocus ? <KeyFocus keyFocus={keyFocus} /> : null}
+      {getACopy ? <GetACopy getACopy={getACopy} contact={settings.contact} /> : null}
+
+      {/* Former home sections */}
+      {features ? <Features features={features} /> : null}
+      {whoWeAre ? <WhoWeAre whoWeAre={whoWeAre} /> : null}
+      {offerCards ? <WhatWeOffer offerCards={offerCards} /> : null}
+      {bookSession ? <BookSession bookSession={bookSession} contact={settings.contact} /> : null}
+    </>
+  );
+}
+
+type Content = Awaited<ReturnType<typeof getServicesContent>>;
+
+/** What we offer: two columns of services around the award photo (background #F9F9F9, padding 70px 0 20px). */
+function WhatWeOfferGrid({ whatWeOffer }: { whatWeOffer: NonNullable<Content["whatWeOffer"]> }) {
+  const award = whatWeOffer.image;
+  // Two columns, as on the original (2 + 2 services); more or fewer services are split in half.
+  const half = Math.ceil(whatWeOffer.items.length / 2);
+  const columns = [whatWeOffer.items.slice(0, half), whatWeOffer.items.slice(half)];
+  return (
       <section id="what-we-offer" className="sppb-section bg-[#f9f9f9] pt-[70px] pb-[20px]">
         <div className="container-bs">
           <div className="sppb-row">
@@ -89,11 +105,11 @@ export default function ServicesPage() {
             {columns.map((items, c) => (
               <div key={c} className="sppb-col sppb-col-lg-4">
                 {items.map((item, j) => (
-                  <Wow key={item.title} animation="fadeInUp" delay={featureDelays[c * 2 + j]} className="mb-[50px]">
+                  <Wow key={item.title} animation="fadeInUp" delay={featureDelays[(c * half + j) % featureDelays.length]} className="mb-[50px]">
                     <div>
                       <span className="inline-block text-center">
                         <span className="inline-block h-[50px] w-[50px] text-[50px] leading-[50px]">
-                          <Icon icon={featureIcons[item.icon]} />
+                          <Icon icon={featureIcons[item.icon as keyof typeof featureIcons] ?? faCommentMedical} />
                         </span>
                       </span>
                     </div>
@@ -119,8 +135,14 @@ export default function ServicesPage() {
           </div>
         </div>
       </section>
+  );
+}
 
-      {/* Our key focus area (padding 75px 0 10px) */}
+/** Our key focus area (padding 75px 0 10px): area 01, then the training photo with the following areas. */
+function KeyFocus({ keyFocus }: { keyFocus: NonNullable<Content["keyFocus"]> }) {
+  const training = keyFocus.image;
+  const [first, ...rest] = keyFocus.items;
+  return (
       <section id="key-focus" className="sppb-section pt-[75px] pb-[10px]">
         <div className="container-bs">
           <div className="text-center">
@@ -132,13 +154,15 @@ export default function ServicesPage() {
             </Wow>
           </div>
           <Divider center />
-          <Wow animation="fadeInUp" delay={500}>
-            <BlockNumber number={first.number} title={first.title}>
-              {first.paragraphs.map((p) => (
-                <p key={p}>{p}</p>
-              ))}
-            </BlockNumber>
-          </Wow>
+          {first ? (
+            <Wow animation="fadeInUp" delay={500}>
+              <BlockNumber number={first.number} title={first.title}>
+                {first.paragraphs.map((p) => (
+                  <p key={p}>{p}</p>
+                ))}
+              </BlockNumber>
+            </Wow>
+          ) : null}
           {/* Nested section (padding 75px 0): training photo + focus areas 02 and 03 */}
           <div className="py-[75px]">
             <div className="sppb-row">
@@ -165,8 +189,12 @@ export default function ServicesPage() {
           </div>
         </div>
       </section>
+  );
+}
 
-      {/* Get a copy (padding 10px 0 75px): typing headline + WhatsApp, and the publications carousel */}
+/** Get a copy (padding 10px 0 75px): typing headline + WhatsApp, and the publications carousel. */
+function GetACopy({ getACopy, contact }: { getACopy: NonNullable<Content["getACopy"]>; contact: SiteSettings["contact"] }) {
+  return (
       <section id="publications" className="sppb-section pt-[10px] pb-[75px]">
         <div className="container-bs">
           <div className="sppb-row">
@@ -176,23 +204,16 @@ export default function ServicesPage() {
               </Wow>
               <AnimatedHeading before={getACopy.headingBefore} words={getACopy.animatedWords} after={getACopy.headingAfter} />
               <Divider />
-              <h1>{whatsappBlock.lead}</h1>
+              <h1>{contact.whatsappLead}</h1>
               <h1>
-                <WhatsAppNumber />
+                <WhatsAppNumber contact={contact} />
               </h1>
             </div>
             <div className="sppb-col sppb-col-6">
-              <ImageCarousel slides={getACopy.carousel.map((k) => images[k])} label="Publications" />
+              <ImageCarousel slides={getACopy.carousel} label="Publications" />
             </div>
           </div>
         </div>
       </section>
-
-      {/* Former home sections */}
-      <Features />
-      <WhoWeAre />
-      <WhatWeOffer />
-      <BookSession />
-    </>
   );
 }

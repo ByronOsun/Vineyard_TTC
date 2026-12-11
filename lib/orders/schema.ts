@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { getBook } from "@/lib/content/books";
+import { getBook as getBuiltInBook } from "@/lib/content/books";
+import type { BookFormat } from "@/lib/content/books";
 import { orderMessages as m } from "./form-state";
 
 // No Zod JIT: the site's Content-Security-Policy blocks `new Function` (see lib/contact/schema.ts).
@@ -16,11 +17,18 @@ const text = (max: number, clean: (s: string) => string) =>
     .transform(clean)
     .pipe(z.string().max(max, m.invalidValue));
 
+export type OrderBook = { slug: string; title: string; formats: Record<BookFormat, { available: boolean; price: number | null }> };
+export type FindBook = (slug: string) => OrderBook | undefined;
+
+/** The built-in catalogue (tests and fallback); the checkout passes the published CMS catalogue instead. */
+export const findBuiltInBook: FindBook = (slug) => getBuiltInBook(slug);
+
 /**
  * Server-side validation of a book order. A hardcopy needs a delivery address and a quantity (1–50);
- * an ebook is always one copy. The book must exist and offer the chosen format.
+ * an ebook is always one copy. The book must exist (be published) and offer the chosen format.
  */
-export const orderSchema = z
+export const orderSchemaFor = (findBook: FindBook) =>
+  z
   .object({
     slug: text(200, singleLine),
     format: z.enum(["hardcopy", "ebook"], { error: m.required }),
@@ -32,7 +40,7 @@ export const orderSchema = z
     notes: text(1000, multiLine),
   })
   .superRefine((o, ctx) => {
-    const book = getBook(o.slug);
+    const book = findBook(o.slug);
     if (!book) {
       ctx.addIssue({ code: "custom", path: ["slug"], message: m.unknownBook });
       return;
@@ -41,5 +49,7 @@ export const orderSchema = z
     if (o.format === "hardcopy" && !o.address) ctx.addIssue({ code: "custom", path: ["address"], message: m.addressRequired });
   })
   .transform((o) => ({ ...o, quantity: o.format === "ebook" ? 1 : o.quantity }));
+
+export const orderSchema = orderSchemaFor(findBuiltInBook);
 
 export type OrderInput = z.infer<typeof orderSchema>;

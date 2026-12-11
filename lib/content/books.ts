@@ -52,6 +52,12 @@ export const CURRENCY = "KES";
 
 export const formatLabels: Record<BookFormat, string> = { hardcopy: "Hardcopy", ebook: "Ebook" };
 
+/**
+ * Display order of the formats. Always use this list rather than the keys of a `formats` object: the database
+ * (jsonb) does not keep key order, and the first available format is the checkout's default.
+ */
+export const bookFormatOrder: readonly BookFormat[] = ["hardcopy", "ebook"];
+
 const bothFormats = { hardcopy: { available: true, price: null }, ebook: { available: true, price: null } } as const;
 
 export const books: readonly Book[] = [

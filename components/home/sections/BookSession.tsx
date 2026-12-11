@@ -4,14 +4,11 @@ import { RichText } from "@/components/sections/RichText";
 import { Divider } from "@/components/sppb/Divider";
 import { Wow } from "@/components/sppb/Wow";
 import { WhatsAppNumber } from "@/components/ui/WhatsAppNumber";
-import { home } from "@/lib/content/home";
-import { whatsappBlock } from "@/lib/content/shared";
-import { images } from "@/lib/images";
+import type { ServicesContent, SiteSettings } from "@/lib/cms/types";
 
 /** "Book session": text, WhatsApp number and button left, image right (padding 75px). */
-export function BookSession() {
-  const { bookSession } = home;
-  const img = images[bookSession.image];
+export function BookSession({ bookSession, contact }: { bookSession: NonNullable<ServicesContent["bookSession"]>; contact: SiteSettings["contact"] }) {
+  const img = bookSession.image;
   return (
     <section id="book-session" className="sppb-section bg-section py-[75px]">
       <div className="container-bs">
@@ -28,9 +25,9 @@ export function BookSession() {
             <Divider />
             <Wow animation="fadeInLeft" delay={500}>
               <p>{bookSession.text}</p>
-              <h1>{whatsappBlock.lead}</h1>
+              <h1>{contact.whatsappLead}</h1>
               <h1>
-                <WhatsAppNumber />
+                <WhatsAppNumber contact={contact} />
               </h1>
             </Wow>
             <div className="h-[40px]" />

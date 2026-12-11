@@ -2,9 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import type { LandingSlide } from "@/lib/content/landing";
 import { QuoteMarks } from "@/components/ui/QuoteMarks";
-import { images } from "@/lib/images";
+import type { HomeContent } from "@/lib/cms/types";
 import s from "./Poster.module.css";
 
 /**
@@ -12,7 +11,7 @@ import s from "./Poster.module.css";
  * the photo with the quotation marks. The rotation pauses while the pointer is on the text, and does not run at
  * all when the visitor's system asks for reduced motion.
  */
-export function PosterHero({ slides, interval }: { slides: readonly LandingSlide[]; interval: number }) {
+export function PosterHero({ slides, interval }: { slides: HomeContent["slides"]; interval: number }) {
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState(false);
   const running = !hovered && slides.length > 1;
@@ -27,9 +26,9 @@ export function PosterHero({ slides, interval }: { slides: readonly LandingSlide
     <>
       <div className={s.hero} aria-hidden="true">
         {slides.map((slide, i) => {
-          const img = images[slide.image];
+          const img = slide.image;
           return (
-            <div key={slide.image} className={`${s.heroSlide} ${i === active ? s.heroSlideActive : ""}`}>
+            <div key={`${img.src}-${i}`} className={`${s.heroSlide} ${i === active ? s.heroSlideActive : ""}`}>
               <Image
                 src={img.src}
                 alt=""

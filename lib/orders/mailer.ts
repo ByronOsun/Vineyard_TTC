@@ -1,19 +1,18 @@
 import "server-only";
 import { Resend } from "resend";
-import { formatLabels, formatPrice, getBook } from "@/lib/content/books";
+import { formatLabels, formatPrice } from "@/lib/content/books";
 import { mailConfig, type SendResult } from "@/lib/contact/mailer";
 import { site } from "@/lib/site";
-import type { OrderInput } from "./schema";
+import type { OrderBook, OrderInput } from "./schema";
 
 /**
  * Sends a book order to the site's inbox through Resend, using the contact form's configuration
  * (RESEND_API_KEY, RESEND_FROM_EMAIL, CONTACT_TO_EMAIL). No payment is taken online: the owner replies
  * to confirm the price, payment and delivery. Reply-To is the customer, so answering the email reaches them.
  */
-export type OrderMailer = (input: OrderInput, idempotencyKey: string) => Promise<SendResult>;
+export type OrderMailer = (input: OrderInput, idempotencyKey: string, book?: OrderBook) => Promise<SendResult>;
 
-export function buildOrderEmail(input: OrderInput) {
-  const book = getBook(input.slug);
+export function buildOrderEmail(input: OrderInput, book?: OrderBook) {
   const title = book?.title ?? input.slug;
   const price = book ? formatPrice(book.formats[input.format].price) : "";
   return {
@@ -37,13 +36,13 @@ export function buildOrderEmail(input: OrderInput) {
   };
 }
 
-export const resendOrderMailer: OrderMailer = async (input, idempotencyKey) => {
+export const resendOrderMailer: OrderMailer = async (input, idempotencyKey, book) => {
   const { apiKey, from, to } = mailConfig();
   if (!apiKey || !from) {
     return { ok: false, error: "Email is not configured (RESEND_API_KEY and RESEND_FROM_EMAIL are required)." };
   }
   const resend = new Resend(apiKey);
-  const { subject, text } = buildOrderEmail(input);
+  const { subject, text } = buildOrderEmail(input, book);
   try {
     const { data, error } = await resend.emails.send(
       { from, to, replyTo: input.email, subject, text },

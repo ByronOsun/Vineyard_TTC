@@ -1,111 +1,124 @@
-import { about } from "./content/about";
-import { contactForm, contactPage } from "./content/contact";
-import { home } from "./content/home";
-import { articles, insights } from "./content/insights";
-import { services } from "./content/services";
-import { clients, whatsappBlock } from "./content/shared";
+import {
+  fallbackAbout,
+  fallbackContact,
+  fallbackHome,
+  fallbackInsights,
+  fallbackServices,
+  fallbackSettings,
+} from "./cms/fallback";
+import { docToPlainText, type Doc } from "./cms/migration/html-to-doc";
+import type { AboutContent, ContactContent, HomeContent, InsightsContent, ServicesContent, SiteSettings } from "./cms/types";
 import { plain } from "./content/types";
-import { contact, site } from "./site";
 
 /**
- * Site search over the reconstructed site's published content. No external service:
- * the index is built from the same content modules the pages render, so results always match the pages.
+ * Site search over the site's PUBLISHED content. No external service: the index is built from the same CMS content
+ * the pages render (lib/cms/content.ts), so results always match the pages. Hidden sections are not indexed.
  */
 
 export type SearchDocument = { title: string; url: string; text: string };
 export type SearchResult = { title: string; url: string; excerpt: string; score: number };
 
+/** Removes tags from the article teaser (plain text in the CMS; the original stored inline HTML). */
 const stripHtml = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&");
 
-const join = (...parts: (string | readonly string[] | undefined)[]) =>
+const join = (...parts: (string | readonly string[] | undefined | null | false)[]) =>
   parts
     .flat()
     .filter(Boolean)
     .join(" \n ");
 
-export function buildIndex(): SearchDocument[] {
+export type SearchSources = {
+  home: HomeContent;
+  about: AboutContent;
+  services: ServicesContent;
+  insights: InsightsContent;
+  contact: ContactContent;
+  settings: SiteSettings;
+};
+
+/**
+ * One document per page (and per article). The sections that used to be on the home page (features, why choose us,
+ * who we are, what we offer, counters, book a session, clients) are still indexed under "/", as before the CMS, so
+ * search results are unchanged.
+ */
+export function buildIndexFrom(c: SearchSources): SearchDocument[] {
+  const { home, about, services, insights, contact, settings } = c;
   return [
     {
       title: home.title,
       url: "/",
       text: join(
-        home.hero.slides.flatMap((s) => [s.kicker, s.heading]),
-        home.features.flatMap((f) => [f.title, f.text]),
-        home.whyChooseUs.kicker,
-        home.whyChooseUs.heading,
-        home.whyChooseUs.items.flatMap((i) => [i.title, i.text]),
-        home.whoWeAre.kicker,
-        home.whoWeAre.heading,
-        home.whoWeAre.text,
-        home.whatWeOffer.kicker,
-        home.whatWeOffer.heading,
-        home.whatWeOffer.cards.flatMap((c) => [c.title, c.text]),
-        home.counters.items.map((c) => `${c.value} ${c.label}`),
-        home.bookSession.kicker,
-        plain(home.bookSession.heading),
-        home.bookSession.text,
-        whatsappBlock.lead,
-        whatsappBlock.number,
-        clients.heading,
+        home.slides.flatMap((s) => [s.kicker, s.heading]),
+        services.features?.items.flatMap((f) => [f.title, f.text]) ?? [],
+        about.whyChooseUs && [about.whyChooseUs.kicker, about.whyChooseUs.heading, ...about.whyChooseUs.items.flatMap((i) => [i.title, i.text])],
+        services.whoWeAre && [services.whoWeAre.kicker, services.whoWeAre.heading, services.whoWeAre.text],
+        services.offerCards && [services.offerCards.kicker, services.offerCards.heading, ...services.offerCards.cards.flatMap((card) => [card.title, card.text])],
+        about.counters?.items.map((n) => `${n.value} ${n.label}`) ?? [],
+        services.bookSession && [services.bookSession.kicker, plain(services.bookSession.heading), services.bookSession.text],
+        settings.contact.whatsappLead,
+        settings.contact.whatsappNumberDisplay,
+        about.clients?.heading,
       ),
     },
     {
       title: about.title,
       url: "/about",
       text: join(
-        about.intro.kicker,
-        about.intro.heading,
-        about.intro.text,
-        about.award.caption,
-        about.accordion.flatMap((a) => [a.title, ...(a.paragraphs ?? []), ...(a.list ?? [])]),
-        about.team.heading,
-        about.team.text,
-        about.team.members.flatMap((m) => [m.name, m.role, ...m.bio.paragraphs, ...m.bio.list]),
+        about.intro && [about.intro.kicker, about.intro.heading, about.intro.text],
+        about.mission && [about.mission.award.caption, ...about.mission.items.flatMap((a) => [a.title, ...a.paragraphs, ...a.list])],
+        about.team && [about.team.heading, about.team.text, ...about.team.members.flatMap((m) => [m.name, m.role, ...m.bio.paragraphs, ...m.bio.list])],
       ),
     },
     {
       title: services.title,
       url: "/services",
       text: join(
-        services.hero.heading,
-        services.whatWeOffer.kicker,
-        services.whatWeOffer.heading,
-        services.whatWeOffer.items.flatMap((i) => [i.title, plain(i.text)]),
-        services.keyFocus.kicker,
-        services.keyFocus.heading,
-        services.keyFocus.items.flatMap((i) => [i.title, ...i.paragraphs]),
-        services.getACopy.kicker,
-        `${services.getACopy.headingBefore} ${services.getACopy.animatedWords[0]} ${services.getACopy.headingAfter}`,
+        services.hero?.heading,
+        services.whatWeOffer && [services.whatWeOffer.kicker, services.whatWeOffer.heading, ...services.whatWeOffer.items.flatMap((i) => [i.title, plain(i.text)])],
+        services.keyFocus && [services.keyFocus.kicker, services.keyFocus.heading, ...services.keyFocus.items.flatMap((i) => [i.title, ...i.paragraphs])],
+        services.getACopy && [services.getACopy.kicker, `${services.getACopy.headingBefore} ${services.getACopy.animatedWords[0]} ${services.getACopy.headingAfter}`],
       ),
     },
     {
       title: insights.title,
       url: "/vineyard-insights",
-      text: join(articles.flatMap((a) => [a.title, a.category, stripHtml(a.introHtml)])),
+      text: join(insights.articles.flatMap((a) => [a.title, a.category, stripHtml(a.excerpt)])),
     },
-    ...articles.map((a) => ({
+    ...insights.articles.map((a) => ({
       title: a.title,
       url: `/vineyard-insights/${a.slug}`,
-      text: join(a.category, a.publishedDisplay, a.bodyHtml.map(stripHtml)),
+      text: join(a.category, a.publishedDisplay, docToPlainText(a.body as Doc)),
     })),
     {
       title: "Contact",
       url: "/contact",
       text: join(
-        contactPage.bannerTitle,
-        contactPage.formHeading,
-        contactPage.formLegend,
-        Object.values(contactForm.fields).map((f) => f.label),
-        contact.phoneDisplay,
-        contact.email,
-        site.name,
+        contact.page.bannerTitle,
+        contact.page.formHeading,
+        contact.page.formLegend,
+        Object.values(contact.form.fields).map((f) => f.label),
+        settings.contact.phoneDisplay,
+        settings.contact.email,
+        settings.organisation.name,
       ),
     },
   ].map((d) => ({ ...d, text: d.text.replace(/\s+/g, " ").trim() }));
+}
+
+/** The index of the built-in content (tests, and the default when no index is passed to `search`). */
+export function buildIndex(): SearchDocument[] {
+  return buildIndexFrom({
+    home: fallbackHome(),
+    about: fallbackAbout(),
+    services: fallbackServices(),
+    insights: fallbackInsights(),
+    contact: fallbackContact(),
+    settings: fallbackSettings(),
+  });
 }
 
 /** Lower-case and strip accents/typographic punctuation so "counselling’s" matches "counselling". */

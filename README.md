@@ -115,4 +115,4 @@ tools/recon/                 Stage 1 capture scripts
 - [Contact form](docs/contact-form.md): Resend setup, DNS requirements, go-live checklist
 - [Testing report](docs/testing-report.md)
 - [Migration report](docs/migration-report.md) (draft)
-- CMS: [architecture](docs/cms-architecture.md), [database schema](docs/cms-database-schema.md), [authentication](docs/cms-authentication.md), [content migration](docs/cms-content-migration.md), [deployment](docs/cms-deployment.md)
+- CMS: [architecture](docs/cms-architecture.md), [database schema](docs/cms-database-schema.md), [authentication](docs/cms-authentication.md), [content management](docs/cms-content-management.md), [content migration](docs/cms-content-migration.md), [deployment](docs/cms-deployment.md), [testing report](docs/cms-testing-report.md)

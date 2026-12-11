@@ -4,7 +4,7 @@ import type { RateLimiter } from "@/lib/contact/rate-limit";
 import { isHoneypotFilled, verifyFormToken } from "@/lib/contact/spam";
 import { orderFields, orderMessages as m, type OrderField, type OrderFormState, type OrderFormValues } from "./form-state";
 import type { OrderMailer } from "./mailer";
-import { orderSchema } from "./schema";
+import { findBuiltInBook, orderSchemaFor, type FindBook } from "./schema";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -18,6 +18,8 @@ export type OrderDeps = {
   clientKey: string;
   now?: number;
   log?: (msg: string) => void;
+  /** Published books (the checkout passes the CMS catalogue); defaults to the built-in catalogue. */
+  findBook?: FindBook;
 };
 
 function valuesOf(form: FormData): OrderFormValues {
@@ -43,7 +45,8 @@ export async function submitOrder(form: FormData, deps: OrderDeps): Promise<Orde
     return { status: "success", message: m.success };
   }
 
-  const parsed = orderSchema.safeParse({
+  const findBook = deps.findBook ?? findBuiltInBook;
+  const parsed = orderSchemaFor(findBook).safeParse({
     slug: values.slug ?? "",
     format: values.format ?? "",
     quantity: values.quantity || "1",
@@ -81,7 +84,7 @@ export async function submitOrder(form: FormData, deps: OrderDeps): Promise<Orde
     return { status: "error", message: m.rateLimited, values };
   }
 
-  const result = await deps.mailer(parsed.data, key);
+  const result = await deps.mailer(parsed.data, key, findBook(parsed.data.slug));
   if (!result.ok) {
     log(`send failed: ${result.error}`);
     return { status: "error", message: m.failure, values };

@@ -23,7 +23,7 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 |---|---|---|
 | 1. Foundation | Docker PostgreSQL, Drizzle schema and migrations, content import and report | Done |
 | 2. Authentication and roles | Login, sessions, RBAC, bootstrap, admin shell, activity log ([cms-authentication.md](cms-authentication.md)) | Done |
-| 3. Public website integration | Pages, search, sitemap and metadata read from the CMS | Pending |
+| 3. Public website integration | Pages, search, sitemap and metadata read from the CMS ([cms-content-management.md](cms-content-management.md)) | Done |
 | 4. Publishing and previews | Drafts, preview, publish/unpublish, approval, versions, revalidation | Pending |
 | 5. Site-wide editors | Settings, navigation, SEO, pages and sections, home slides | Pending |
 | 6. Content collections | Services, team, Insights, publications | Pending |
@@ -49,6 +49,12 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `lib/cms/activity.ts`, `lib/cms/dashboard.ts` | Activity log writer; dashboard figures and recent activity |
 | `app/admin/` | Admin routes: `login`, and inside `(panel)` the signed-in shell with `dashboard`, `users`, `activity`, `account` |
 | `components/admin/` | Admin interface components |
+| `lib/cms/read.ts` | Reads published content from the database into the rendered shapes |
+| `lib/cms/content.ts` | Public content access layer: cached, tagged readers with the built-in fallback |
+| `lib/cms/fallback.ts` | Built-in content (same shapes, from `lib/content`) for outages and as the test reference |
+| `lib/cms/types.ts`, `lib/cms/metadata.ts` | Rendered content shapes; page metadata from CMS SEO fields |
+| `lib/cms/slugs.ts` | Published slugs for the proxy's 404 check |
+| `components/cms/RichDocument.tsx` | Allowlist rich-text renderer |
 
 ## Added packages
 

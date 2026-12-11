@@ -3,13 +3,11 @@
 import { useActionState, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { sendContactMessage } from "@/lib/contact/actions";
 import { SystemMessage } from "@/components/ui/SystemMessage";
-import { contactForm, contactPage } from "@/lib/content/contact";
+import type { ContactContent } from "@/lib/cms/types";
 import { contactFields, contactSchema, type ContactField } from "@/lib/contact/schema";
 import { HONEYPOT_FIELD, initialContactState, type ContactFormState } from "@/lib/contact/form-state";
 
 type Errors = Partial<Record<ContactField, string>>;
-const f = contactForm.fields;
-const m = contactForm.messages;
 
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "");
 
@@ -18,7 +16,12 @@ const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? 
  * privacy-note checkbox, "Send Email" button, Joomla's validation messages and alert toast.
  * Validation runs in the browser first (like Joomla's form validator) and always again on the server.
  */
-export function ContactForm({ token, initialKey }: { token: string; initialKey: string }) {
+export function ContactForm({ token, initialKey, text }: { token: string; initialKey: string; text: ContactContent }) {
+  // Wording from the CMS (labels and messages shown in the browser); validation itself runs on the server.
+  const contactPage = text.page;
+  const contactForm = text.form;
+  const f = contactForm.fields;
+  const m = contactForm.messages;
   const [state, action, pending] = useActionState<ContactFormState, FormData>(sendContactMessage, initialContactState);
   const [clientErrors, setClientErrors] = useState<Errors | null>(null);
   const [alert, setAlert] = useState<{ type: "danger" | "success"; lines: readonly string[]; id: number } | null>(null);

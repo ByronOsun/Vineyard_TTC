@@ -8,8 +8,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { searchText } from "@/lib/content/search";
-import { contact, mainNav } from "@/lib/site";
-import { isConfigured, socialLinks, type SocialNetwork } from "@/lib/social";
+import type { NavItem, SiteSettings } from "@/lib/cms/types";
+import { isConfigured, type SocialNetwork } from "@/lib/social";
 import { Icon } from "@/components/ui/Icon";
 import { BurgerIcon } from "./BurgerIcon";
 import { isActive } from "./MainNav";
@@ -27,7 +27,7 @@ const socialIcons: Record<SocialNetwork, typeof faFacebook> = {
  * Note: the original also showed a "Sign In" icon linking to Joomla's login; there is no CMS login any more,
  * so it is not reproduced (docs/migration-report.md).
  */
-export function OffCanvas() {
+export function OffCanvas({ items, contact, social }: { items: NavItem[]; contact: SiteSettings["contact"]; social: SiteSettings["social"] }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const panelId = useId();
@@ -140,7 +140,7 @@ export function OffCanvas() {
           </div>
 
           <ul className="m-0 mb-[15px] flex list-none flex-col p-0">
-            {mainNav.map((item) => {
+            {items.map((item) => {
               const active = isActive(pathname, item.href);
               return (
                 <li key={item.href} className="relative block overflow-hidden">
@@ -177,7 +177,7 @@ export function OffCanvas() {
           </div>
 
           <ul className="m-0 inline-block list-none p-0 text-[14px]">
-            {socialLinks.map((s) => (
+            {social.map((s) => (
               <li key={s.network} className="mr-5 inline-block leading-[1.5] last:mr-0">
                 {isConfigured(s) ? (
                   <a href={s.href} target="_blank" rel="noopener noreferrer" aria-label={s.label} className="text-ink opacity-70 hover:opacity-100">

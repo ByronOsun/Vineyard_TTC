@@ -1,9 +1,8 @@
 import { cacheLife } from "next/cache";
 import Image from "next/image";
 import Link from "next/link";
-import { images } from "@/lib/images";
+import type { NavItem, SiteSettings } from "@/lib/cms/types";
 import { ScrollToTop } from "./ScrollToTop";
-import { footer, footerNav } from "@/lib/site";
 
 /** The copyright year is computed on the server and cached for a day, so it rolls over without a redeploy. */
 async function currentYear() {
@@ -18,9 +17,9 @@ async function currentYear() {
  * Column gutters are 30px (Helix Ultimate). The Information column is col-lg-3; both stack below 992px.
  * Column titles are h2 (h3 on the original), styled explicitly, so the page outline does not skip a level.
  */
-export async function Footer() {
+export async function Footer({ settings, items }: { settings: SiteSettings; items: NavItem[] }) {
   const year = await currentYear();
-  const logo = images.logo;
+  const { logo, footer } = settings;
   const title = "m-0 mb-[30px] text-[18px] leading-[1.2] font-bold text-white";
   return (
     <footer className="bg-footer text-[14px] text-white">
@@ -39,7 +38,7 @@ export async function Footer() {
               <div className="mb-[30px]">
                 <h2 className={title}>{footer.quickLinksHeading}</h2>
                 <ul className="m-0 list-none p-0">
-                  {footerNav.map((item) => (
+                  {items.map((item) => (
                     <li key={item.label} className="mb-[15px] last:mb-0">
                       <Link href={item.href} className="block text-footer-link hover:text-white focus:text-white">
                         {item.label}
@@ -55,7 +54,7 @@ export async function Footer() {
       <div id="sp-footer">
         <div className="container-bs">
           <div className="border-t border-white/10 py-[30px]">
-            <span>{footer.copyright(year)}</span>
+            <span>{footer.copyright.replace("{year}", String(year)).replace("{siteName}", settings.organisation.name)}</span>
           </div>
         </div>
       </div>

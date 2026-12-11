@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Montserrat } from "next/font/google";
-import { sharedOpenGraph } from "@/lib/seo";
+import { getSiteSettings } from "@/lib/cms/content";
+import { openGraphBase } from "@/lib/cms/metadata";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -12,15 +13,19 @@ const montserrat = Montserrat({
   variable: "--font-montserrat",
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(site.url),
-  // Original <title> elements are the bare page titles ("Home", "About", …) with no site-name suffix.
-  title: { default: "Home", template: "%s" },
-  description: site.description,
-  robots: { index: true, follow: true },
-  openGraph: sharedOpenGraph,
-  twitter: { card: "summary" },
-};
+/** Site-wide defaults; the description and share image come from the CMS settings. */
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getSiteSettings();
+  return {
+    metadataBase: new URL(site.url),
+    // Original <title> elements are the bare page titles ("Home", "About", …) with no site-name suffix.
+    title: { default: "Home", template: "%s" },
+    description: settings.organisation.description,
+    robots: { index: true, follow: true },
+    openGraph: openGraphBase(settings),
+    twitter: { card: "summary" },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",

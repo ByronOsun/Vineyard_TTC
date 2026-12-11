@@ -42,17 +42,17 @@ describe("client bundle boundary (Stage 6 performance and security audit)", () =
 describe("proxy", () => {
   const run = (url: string) => proxy(new NextRequest(new URL(url, "https://www.vineyardttc.co.ke")));
 
-  it("answers malformed percent-encoding in an article URL with the 404 page, not an exception (500)", () => {
+  it("answers malformed percent-encoding in an article URL with the 404 page, not an exception (500)", async () => {
     for (const p of ["/vineyard-insights/%E0%A4%A", "/vineyard-insights/%"]) {
-      const res = run(p);
+      const res = await run(p);
       expect(res.headers.get("x-middleware-rewrite")).toContain("/__not-found");
     }
   });
 
-  it("lets a known article through and still 301-redirects legacy URLs", () => {
-    const ok = run("/vineyard-insights/the-making-of-a-legacy-first-steps-in-the-trump-era");
+  it("lets a known article through and still 301-redirects legacy URLs", async () => {
+    const ok = await run("/vineyard-insights/the-making-of-a-legacy-first-steps-in-the-trump-era");
     expect(ok.headers.get("x-middleware-rewrite")).toBeNull();
-    const legacy = run("/index.php/about");
+    const legacy = await run("/index.php/about");
     expect(legacy.status).toBe(301);
     expect(legacy.headers.get("location")).toBe("https://www.vineyardttc.co.ke/about");
   });

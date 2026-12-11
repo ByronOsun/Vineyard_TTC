@@ -7,32 +7,22 @@ import { Suspense } from "react";
 import { ArticleInfo } from "@/components/blog/ArticleInfo";
 import { Breadcrumbs, PageTitle } from "@/components/layout/PageTitle";
 import { Icon } from "@/components/ui/Icon";
-import { articles, getArticle, insights } from "@/lib/content/insights";
-import { images } from "@/lib/images";
+import { RichDocument } from "@/components/cms/RichDocument";
+import { getArticle, getInsightsContent, getSeo, getSiteSettings } from "@/lib/cms/content";
+import { buildMetadata } from "@/lib/cms/metadata";
 import { site } from "@/lib/site";
-import { sharedOpenGraph } from "@/lib/seo";
 
-/** All articles are prerendered at build time. Unknown slugs get a real 404 (see proxy.ts and notFound()). */
-export function generateStaticParams() {
-  return articles.map((a) => ({ slug: a.slug }));
+/** All published articles are prerendered. Unknown slugs get a real 404 (see proxy.ts and notFound()). */
+export async function generateStaticParams() {
+  return (await getInsightsContent()).articles.map((a) => ({ slug: a.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/vineyard-insights/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const a = getArticle(slug);
+  const a = await getArticle(slug);
   if (!a) return {};
-  const url = `/vineyard-insights/${a.slug}`;
-  return {
-    title: a.title,
-    alternates: { canonical: url },
-    openGraph: {
-      ...sharedOpenGraph,
-      title: a.title,
-      url,
-      type: "article",
-      publishedTime: a.published,
-    },
-  };
+  const [seo, settings] = await Promise.all([getSeo("article", slug), getSiteSettings()]);
+  return buildMetadata(seo, settings, `/vineyard-insights/${a.slug}`, a.title, { type: "article", publishedTime: a.published });
 }
 
 /**
@@ -41,9 +31,12 @@ export async function generateMetadata({ params }: PageProps<"/vineyard-insights
  * The rating is shown as on the original (five empty stars, "(0)") but is read-only: no rating submission or
  * storage is implemented. The original has no previous/next article navigation (it is the only article).
  */
-export default function ArticlePage({ params }: PageProps<"/vineyard-insights/[slug]">) {
+export default async function ArticlePage({ params }: PageProps<"/vineyard-insights/[slug]">) {
   // The banner is shared by every article; only the URL-specific parts read `params`, inside Suspense, so the
   // route keeps a shared App Shell for instant client navigations (Partial Prefetching / Cache Components).
+  // The listing title comes from cached CMS content, so it stays in the shell.
+  const insights = await getInsightsContent();
+  const baseCrumbs = crumbsFor(insights.title);
   return (
     <>
       <PageTitle
@@ -51,7 +44,7 @@ export default function ArticlePage({ params }: PageProps<"/vineyard-insights/[s
         title={insights.title}
         breadcrumb={
           <Suspense fallback={<Breadcrumbs crumbs={baseCrumbs} />}>
-            <ArticleBreadcrumbs params={params} />
+            <ArticleBreadcrumbs params={params} baseCrumbs={baseCrumbs} />
           </Suspense>
         }
       />
@@ -66,22 +59,23 @@ export default function ArticlePage({ params }: PageProps<"/vineyard-insights/[s
   );
 }
 
-const baseCrumbs = [
+type Crumbs = { label: string; href: string | null }[];
+const crumbsFor = (title: string): Crumbs => [
   { label: "Home", href: "/" },
-  { label: insights.title, href: "/vineyard-insights" },
-] as const;
+  { label: title, href: "/vineyard-insights" },
+];
 
-async function ArticleBreadcrumbs({ params }: { params: PageProps<"/vineyard-insights/[slug]">["params"] }) {
+async function ArticleBreadcrumbs({ params, baseCrumbs }: { params: PageProps<"/vineyard-insights/[slug]">["params"]; baseCrumbs: Crumbs }) {
   const { slug } = await params;
-  const a = getArticle(slug);
+  const a = await getArticle(slug);
   return <Breadcrumbs crumbs={a ? [...baseCrumbs, { label: a.title, href: null }] : baseCrumbs} />;
 }
 
 async function ArticleDetails({ params }: { params: PageProps<"/vineyard-insights/[slug]">["params"] }) {
   const { slug } = await params;
-  const a = getArticle(slug);
+  const a = await getArticle(slug);
   if (!a) notFound();
-  const img = images[a.image];
+  const img = a.image;
   const url = `${site.url}/vineyard-insights/${a.slug}`;
   const share = [
     {
@@ -106,7 +100,8 @@ async function ArticleDetails({ params }: { params: PageProps<"/vineyard-insight
 
   return (
     <article className="relative">
-      <figure className="m-0 mb-8">
+      {img ? (
+        <figure className="m-0 mb-8">
         <Image
           src={img.src}
           width={img.width}
@@ -115,8 +110,9 @@ async function ArticleDetails({ params }: { params: PageProps<"/vineyard-insight
           priority
           sizes="(min-width: 1200px) 1140px, 100vw"
           className="block h-auto max-w-full rounded-[4px]"
-        />
-      </figure>
+          />
+        </figure>
+      ) : null}
       <div className="relative">
         <h1 className="text-[2.25rem]">{a.title}</h1>
       </div>
@@ -164,9 +160,7 @@ async function ArticleDetails({ params }: { params: PageProps<"/vineyard-insight
       </div>
 
       <div>
-        {a.bodyHtml.map((html, i) => (
-          <p key={i} dangerouslySetInnerHTML={{ __html: html }} />
-        ))}
+        <RichDocument doc={a.body} />
       </div>
     </article>
   );

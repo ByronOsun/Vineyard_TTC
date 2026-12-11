@@ -118,6 +118,12 @@ describe("submitOrder", () => {
     await submitOrder(form(), d);
     expect(await submitOrder(form(), d)).toMatchObject({ status: "error", message: m.rateLimited });
   });
+  it("refuses a book that is not in the published catalogue passed by the checkout", async () => {
+    const { send, deps: d } = deps();
+    const res = await submitOrder(form(), { ...d, findBook: () => undefined });
+    expect(res).toMatchObject({ status: "invalid", fieldErrors: { slug: m.unknownBook } });
+    expect(send).not.toHaveBeenCalled();
+  });
   it("reports failure when the email is not accepted", async () => {
     const { deps: d } = deps();
     d.mailer.mockResolvedValueOnce({ ok: false, error: "down" });
@@ -127,7 +133,7 @@ describe("submitOrder", () => {
 
 describe("order email and WhatsApp link", () => {
   it("names the book, format, quantity and customer, and says no payment was taken", () => {
-    const { subject, text } = buildOrderEmail({ ...valid, format: "hardcopy", quantity: 2 } as never);
+    const { subject, text } = buildOrderEmail({ ...valid, format: "hardcopy", quantity: 2 } as never, getBook(book.slug));
     expect(subject).toContain(getBook(book.slug)!.title);
     expect(subject).toContain("Hardcopy");
     expect(text).toContain("Quantity: 2");

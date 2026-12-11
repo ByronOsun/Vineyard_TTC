@@ -1,14 +1,13 @@
 import { Divider } from "@/components/sppb/Divider";
 import { Wow } from "@/components/sppb/Wow";
-import { home } from "@/lib/content/home";
+import type { AboutContent } from "@/lib/cms/types";
 
 /** Colours of the vertical dividers (inline CSS: teal, purple, teal, purple). */
 const dividerColours = ["rgb(72, 153, 183)", "rgb(149, 21, 219)", "rgb(72, 153, 183)", "rgb(149, 21, 219)"];
 const delays = [100, 300, 500, 700];
 
 /** "Why choose us": heading (padding 75px 0 10px), then four columns with coloured vertical dividers (30px 0 75px). */
-export function WhyChooseUs() {
-  const { whyChooseUs } = home;
+export function WhyChooseUs({ whyChooseUs }: { whyChooseUs: NonNullable<AboutContent["whyChooseUs"]> }) {
   return (
     <>
       <section id="why-choose-us" className="sppb-section bg-section pt-[75px] pb-[10px]">
@@ -33,12 +32,12 @@ export function WhyChooseUs() {
             {whyChooseUs.items.map((item, i) => (
               <div key={item.title} className="sppb-col sppb-col-3 mb-[10px]">
                 <div className="relative">
-                  <Wow animation="fadeInUp" delay={delays[i]} className="p-[20px]">
+                  <Wow animation="fadeInUp" delay={delays[i % delays.length]} className="p-[20px]">
                     <h3 className="mb-2">{item.title}</h3>
                     <p>{item.text}</p>
                   </Wow>
                   <div className="absolute top-[-35px] mb-[10px]" aria-hidden="true">
-                    <div className="my-[30px] h-[200px] w-[3px] border-l-[3px] border-solid" style={{ borderLeftColor: dividerColours[i] }} />
+                    <div className="my-[30px] h-[200px] w-[3px] border-l-[3px] border-solid" style={{ borderLeftColor: dividerColours[i % dividerColours.length] }} />
                   </div>
                 </div>
               </div>

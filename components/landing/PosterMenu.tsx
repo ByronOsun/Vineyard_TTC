@@ -5,16 +5,15 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { SubNavLink } from "@/components/layout/SubNavLink";
 import { Icon } from "@/components/ui/Icon";
-import type { Link as NavLink } from "@/lib/content/types";
-import { subNav } from "@/lib/nav";
+import type { CmsLink, NavItem } from "@/lib/cms/types";
 import s from "./Poster.module.css";
 
 /**
  * Bottom-left: a search pill (opens site search) above a list of links to the site's pages. Like the header
- * menu bar, a link with a dropdown (lib/nav.ts) reveals it on hover, and on its chevron button for keyboard and
+ * menu bar, a link with a dropdown (the CMS "landing" menu) reveals it on hover, and on its chevron button for keyboard and
  * touch (Escape closes it). The dropdown opens to the right, or upwards on narrow screens.
  */
-export function PosterMenu({ search, items }: { search: NavLink; items: readonly NavLink[] }) {
+export function PosterMenu({ search, items }: { search: CmsLink; items: NavItem[] }) {
   const [open, setOpen] = useState<string | null>(null);
   const baseId = useId();
   const navRef = useRef<HTMLElement>(null);
@@ -39,7 +38,7 @@ export function PosterMenu({ search, items }: { search: NavLink; items: readonly
       </Link>
       <ul className={s.links}>
         {items.map((item, i) => {
-          const children = subNav[item.href];
+          const children = item.children?.length ? item.children : undefined;
           const isOpen = open === item.href;
           const menuId = `${baseId}-${i}`;
           return (

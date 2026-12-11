@@ -1,0 +1,60 @@
+# CMS testing report
+
+Results recorded as each stage is completed. Everything was run locally (Docker PostgreSQL, `next build` +
+`next start`); no production system was involved.
+
+## Commands
+
+| Command | What it checks |
+|---|---|
+| `npm run lint` / `npx eslint …` | Code rules |
+| `npm run typecheck` | Route types + TypeScript |
+| `npm test` | Unit tests (no database) |
+| `npm run test:db` | Database integration tests on the separate `vineyard_cms_test` database |
+| `npm run build` | Production build (pages prerendered from the CMS database) |
+
+## Stage 1 — Foundation
+
+- 15 database tests: tables and constraints; import (dry run, first run, idempotent re-run, edits never
+  overwritten); image files, sizes and checksums; in-use images cannot be deleted; every section validates; content
+  equals the source; revision baseline; remote-database guards for `db:migrate` and `cms:import`.
+- Import report: 140 records imported and 140 verified, 0 mismatches, 0 errors; 29 images mapped
+  ([cms-content-migration.md](cms-content-migration.md)).
+
+## Stage 2 — Authentication and roles
+
+- 24 database tests: sign-in (generic errors, deactivated accounts), rate limits per email and per IP, lock-out,
+  window expiry, no passwords in the log; sessions (hashed tokens, 30-minute idle and 8-hour absolute expiry,
+  sign-out, password change, deactivation); administrator safeguards; Server Actions refusing signed-out visitors
+  and Editors (including cross-user changes).
+- 16 unit tests: scrypt hashing and parameters, password rules, permission matrix, sidebar per role, safe redirects,
+  IP hashing, secret detection in log summaries.
+- Browser (production build): signed-out redirect, wrong password, sign-in, cookie attributes
+  (`__Host-`, HttpOnly, Secure, SameSite=Strict), real dashboard figures, sign-out removes the cookie, Editor denied
+  on Administrators and Activity Logs, phone layout; no browser or server errors.
+
+## Stage 3 — Public website integration
+
+- 14 database tests (`tests-db/public-content.test.ts`): for every page, the menus, the settings and the SEO of every
+  page, article and book, the content read from the database **equals** the site before the CMS. Drafts (articles,
+  books), hidden sections, disabled slides and disabled menu items stay off the public site; an unpublished page
+  falls back instead of rendering blank; published edits reach the pages.
+- 6 unit tests (`tests/cms-rendering.test.tsx`): the migrated article renders exactly the original paragraph HTML;
+  headings, lists, quotes, links, underline, alignment and images render; unsafe content is dropped (unknown nodes,
+  `javascript:` and `data:` links and images, injected styles; text is escaped); book formats are listed hardcopy
+  first. Plus an order test: a book missing from the published catalogue cannot be ordered.
+- **Pixel comparison** of 9 public pages × 2 viewports (1440×900 and 390×844), the build before the switch versus
+  the CMS build, captured after every scroll animation had finished:
+
+  | Result | Pages |
+  |---|---|
+  | Identical (0 pixels differ, text identical) | 17 of 18 captures: home, About (desktop), Services, Vineyard Insights, the article, Contact, Publications, a book page, search results |
+  | Text identical, 0.26 % of pixels differ | About on a phone: single text lines and the accordion's edge lines, about 1 px, localised to anti-aliasing. The current build renders the same position on every load; the markup of that section is unchanged. Attributed to rendering at capture time, not to content |
+
+  Two real differences were found by the comparison and fixed before this result: the order of book formats
+  (the database does not keep JSON key order; the checkout would have defaulted to Ebook), and a scroll-animation
+  timing artefact in the first baseline capture.
+- Build: every page prerendered from the database, no fallback used, no server errors.
+- **Database unavailable:** with `DATABASE_URL` pointing at a database that does not exist, the build succeeds
+  (21 `[cms]` fallback messages in the server log) and every public page returns 200 with its full content; an
+  unknown book still returns 404; no database error text appears in any page.

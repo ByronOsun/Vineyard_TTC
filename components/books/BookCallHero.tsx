@@ -4,7 +4,7 @@ import { faPhone } from "@fortawesome/free-solid-svg-icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import type { Book } from "@/lib/content/books";
+import type { BookContent as Book } from "@/lib/cms/types";
 import { CoverArt } from "./CoverArt";
 import s from "./Books.module.css";
 

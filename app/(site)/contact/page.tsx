@@ -4,18 +4,18 @@ import { randomUUID } from "node:crypto";
 import { Suspense } from "react";
 import { ContactForm } from "@/components/forms/ContactForm";
 import { PageTitle } from "@/components/layout/PageTitle";
-import { contactPage } from "@/lib/content/contact";
+import { getContactContent, getSeo, getSiteSettings } from "@/lib/cms/content";
+import { buildMetadata } from "@/lib/cms/metadata";
+import type { ContactContent } from "@/lib/cms/types";
 import { issueFormToken } from "@/lib/contact/spam";
-import { sharedOpenGraph } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Contact",
-  alternates: { canonical: "/contact" },
-  openGraph: { ...sharedOpenGraph, title: "Contact", url: "/contact" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const [seo, settings] = await Promise.all([getSeo("page", "contact"), getSiteSettings()]);
+  return buildMetadata(seo, settings, "/contact", "Contact");
+}
 
 /** Per-request token and idempotency key (spam protection), streamed into the otherwise static page. */
-async function ContactFormWithToken() {
+async function ContactFormWithToken({ text }: { text: ContactContent }) {
   await connection();
   let token = "";
   try {
@@ -25,14 +25,16 @@ async function ContactFormWithToken() {
     // token, so every submission fails safely with the failure message instead of the page breaking.
     console.error(`[contact] ${error instanceof Error ? error.message : String(error)}`);
   }
-  return <ContactForm token={token} initialKey={randomUUID()} />;
+  return <ContactForm token={token} initialKey={randomUUID()} text={text} />;
 }
 
 /**
  * Contact page. Reconstructs the working original (/index.php/contact?view=contact&id=1:contact&catid=4):
  * banner "Contact Us" + breadcrumb, then "Contact", "Contact Form", and the form.
  */
-export default function ContactPage() {
+export default async function ContactPage() {
+  const text = await getContactContent();
+  const contactPage = text.page;
   return (
     <>
       <PageTitle title={contactPage.bannerTitle} crumbs={contactPage.breadcrumb} />
@@ -46,8 +48,8 @@ export default function ContactPage() {
             </div>
           </div>
           <h2 id="contact-form">{contactPage.formHeading}</h2>
-          <Suspense fallback={<ContactForm token="" initialKey="" />}>
-            <ContactFormWithToken />
+          <Suspense fallback={<ContactForm token="" initialKey="" text={text} />}>
+            <ContactFormWithToken text={text} />
           </Suspense>
         </div>
       </section>

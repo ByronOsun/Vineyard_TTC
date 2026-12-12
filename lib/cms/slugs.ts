@@ -23,6 +23,21 @@ export async function publishedSlugs() {
   return cached.value;
 }
 
+const RECHECK_MS = 5_000;
+
+/**
+ * Whether an article or book address is published. The proxy runs as its own bundle, so `forgetPublishedSlugs()`
+ * from a Server Action does not reach its copy of the list: on a miss, the list is reloaded if it is more than
+ * 5 seconds old, so a newly published item is reachable at once, while unknown addresses cost at most one query
+ * every 5 seconds per server instance.
+ */
+export async function isPublishedSlug(kind: "articles" | "books", slug: string) {
+  if ((await publishedSlugs())[kind].has(slug)) return true;
+  if (cached && Date.now() - cached.at < RECHECK_MS) return false;
+  cached = undefined;
+  return (await publishedSlugs())[kind].has(slug);
+}
+
 /** Forget the cached slugs (after publishing or unpublishing in this instance). */
 export function forgetPublishedSlugs() {
   cached = undefined;

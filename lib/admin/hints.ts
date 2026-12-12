@@ -89,3 +89,105 @@ export const navHints: FieldHints = {
 };
 
 export const pageHints: FieldHints = { title: { label: "Page title", help: "Shown in the page banner and the browser tab." } };
+
+/** Services ("What we offer" grid). Details, image and button are stored but not shown by the page design. */
+export const serviceHints: FieldHints = {
+  position: { hidden: true },
+  details: { hidden: true },
+  imageId: { hidden: true },
+  buttonLabel: { hidden: true },
+  buttonHref: { hidden: true },
+  icon: {
+    label: "Icon",
+    kind: "select",
+    options: [
+      { value: "chalkboard-user", label: "Teacher at board" },
+      { value: "book-open-reader", label: "Reader with book" },
+      { value: "comment-medical", label: "Speech bubble with cross" },
+      { value: "bullhorn", label: "Megaphone" },
+    ],
+  },
+  title: { label: "Title" },
+  summary: { label: "Description", kind: "rich" },
+};
+
+export const memberHints: FieldHints = {
+  position: { hidden: true },
+  name: { label: "Name" },
+  role: { label: "Role (under the name)" },
+  photoId: { label: "Photo", help: "A portrait photo; the card shows it square." },
+  bioParagraphs: { label: "Biography paragraphs", help: "Shown when a visitor opens the person's card." },
+  bioList: { label: "Biography bullet points", help: "Optional, shown after the paragraphs." },
+  visible: { label: "Show on the About page" },
+  links: { label: "Social media profiles", help: "The cards show Facebook, X and LinkedIn." },
+  "links.*.network": {
+    label: "Network",
+    kind: "select",
+    options: [
+      { value: "facebook", label: "Facebook" },
+      { value: "x", label: "X (Twitter)" },
+      { value: "linkedin", label: "LinkedIn" },
+      { value: "youtube", label: "YouTube (not shown on the cards)" },
+      { value: "instagram", label: "Instagram (not shown on the cards)" },
+    ],
+  },
+  "links.*.url": { label: "Profile address", help: "A full https:// address." },
+  "links.*.enabled": { label: "Show this link" },
+};
+
+export const counterHints: FieldHints = {
+  position: { hidden: true },
+  iconId: { label: "Icon" },
+  value: { label: "Number" },
+  label: { label: "Text under the number" },
+  visible: { label: "Show this counter" },
+};
+
+export function articleHints(categories: { value: string; label: string }[]): FieldHints {
+  return {
+    title: { label: "Title" },
+    slug: { label: "Web address", help: "vineyard-insights/<this>. Lower-case letters, numbers and hyphens. Changing it on a published article breaks links to the old address." },
+    categoryId: { label: "Category", kind: "select", optional: true, options: [{ value: "", label: "(no category)" }, ...categories] },
+    author: { label: "Author", optional: true, help: "Not shown by the current design; kept for the record." },
+    excerpt: { label: "Teaser", kind: "textarea", help: "Shown in the Insights listing under the title." },
+    imageId: { label: "Main photo", optional: true },
+    imageCaption: { label: "Photo caption", optional: true, help: "Not shown by the current design; kept for the record." },
+    publishAt: {
+      label: "Publication date",
+      kind: "datetime",
+      help: "Leave empty to publish now. A future time schedules the article: after you publish, it stays hidden until then and appears on its own. A past time back-dates it.",
+    },
+    body: { label: "Article", kind: "richdoc" },
+  };
+}
+
+export const bookHints: FieldHints = {
+  position: { hidden: true },
+  title: { label: "Full title" },
+  shortTitle: { label: "Short title", help: "Used where space is tight (cards, order form)." },
+  slug: { label: "Web address", help: "publications/<this>. Lower-case letters, numbers and hyphens. Changing it on a published book breaks links to the old address." },
+  author: { label: "Author", optional: true },
+  coverId: { label: "Cover image", optional: true, help: "Empty: a designed cover with the title is shown instead." },
+  coverAlt: { label: "Cover description (for screen readers)" },
+  tagline: { label: "Tagline", help: "One line under the title." },
+  quote: { label: "Quote block" },
+  "quote.lead": { label: "Opening words" },
+  "quote.body": { label: "Quote" },
+  "quote.emphasis": { label: "Emphasised words" },
+  "quote.by": { label: "Quoted person" },
+  "quote.role": { label: "Their role" },
+  overview: { label: "Overview" },
+  "overview.intro": { label: "Introduction paragraphs" },
+  "overview.topicsLead": { label: "Line before the topics" },
+  "overview.topics": { label: "Topics (bullet points)" },
+  "overview.outro": { label: "Paragraphs after the topics" },
+  "overview.closing": { label: "Closing paragraphs" },
+  excerpt: { label: "Sample pages", help: "Paragraphs shown in the flip-book preview. Optional." },
+  formats: { label: "Formats and prices", help: "Price in Kenyan shillings, whole numbers. Empty price: “price on request”." },
+  "formats.hardcopy": { label: "Hard copy" },
+  "formats.ebook": { label: "Ebook" },
+  "formats.hardcopy.available": { label: "Available" },
+  "formats.ebook.available": { label: "Available" },
+  "formats.hardcopy.price": { label: "Price (KES)", kind: "number", optional: true },
+  "formats.ebook.price": { label: "Price (KES)", kind: "number", optional: true },
+};

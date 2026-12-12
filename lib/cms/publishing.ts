@@ -67,6 +67,7 @@ export async function saveDraft(db: Database, actor: Actor, type: EntityType, id
     let snapshot: Record<string, unknown>;
     try {
       snapshot = def.validate(input, row);
+      await def.check?.(tx, id, snapshot);
     } catch (e) {
       throw new PublishingError(`Not saved: ${validationMessage(e)}`);
     }
@@ -103,6 +104,7 @@ export async function publish(db: Database, actor: Actor, type: EntityType, id: 
     let snapshot: Record<string, unknown>;
     try {
       snapshot = def.validate(draft ? draft.data : await def.snapshotOf(row, tx), row);
+      await def.check?.(tx, id, snapshot);
     } catch (e) {
       throw new PublishingError(`Not published: ${validationMessage(e)}`);
     }

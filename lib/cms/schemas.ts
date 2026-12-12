@@ -184,3 +184,74 @@ export const bookFormats = z.object({ hardcopy: format, ebook: format });
 
 /** Rich text document (Tiptap/ProseMirror JSON). Structure is checked again by the renderer's allowlist. */
 export const richDocument = z.object({ type: z.literal("doc"), content: z.array(z.record(z.string(), z.unknown())) });
+
+// ------------------------------------------------------------------------------------------- rich text (edits)
+
+type DocNode = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: DocNode[] };
+
+const blockAlign = (attrs: unknown) => {
+  const a = (attrs as { textAlign?: unknown } | undefined)?.textAlign;
+  return typeof a === "string" && ["center", "right", "justify"].includes(a) ? { textAlign: a } : undefined;
+};
+const imageSrc = (v: unknown) => typeof v === "string" && (/^\/(?!\/)\S*$/.test(v) || /^https:\/\/\S+$/.test(v));
+
+function cleanMarks(marks: unknown): DocNode["marks"] {
+  if (!Array.isArray(marks)) return undefined;
+  const out: NonNullable<DocNode["marks"]> = [];
+  for (const m of marks as { type?: unknown; attrs?: { href?: unknown } }[]) {
+    if (m?.type === "bold" || m?.type === "italic" || m?.type === "underline") out.push({ type: m.type });
+    else if (m?.type === "link" && typeof m.attrs?.href === "string" && href.safeParse(m.attrs.href).success) out.push({ type: "link", attrs: { href: m.attrs.href.trim() } });
+  }
+  return out.length ? out : undefined;
+}
+
+/** Keeps only what the public renderer supports (components/cms/RichDocument.tsx); everything else is dropped. */
+function cleanNode(node: unknown): DocNode | null {
+  if (!node || typeof node !== "object") return null;
+  const n = node as { type?: unknown; text?: unknown; attrs?: Record<string, unknown>; marks?: unknown; content?: unknown };
+  const kids = () => (Array.isArray(n.content) ? n.content.map(cleanNode).filter((c): c is DocNode => c !== null) : []);
+  const withKids = (type: string, attrs?: Record<string, unknown>): DocNode => {
+    const content = kids();
+    return { type, ...(attrs ? { attrs } : {}), ...(content.length ? { content } : {}) };
+  };
+  switch (n.type) {
+    case "text": {
+      if (typeof n.text !== "string" || !n.text) return null;
+      const marks = cleanMarks(n.marks);
+      return { type: "text", text: n.text, ...(marks ? { marks } : {}) };
+    }
+    case "hardBreak":
+      return { type: "hardBreak" };
+    case "paragraph":
+      return withKids("paragraph", blockAlign(n.attrs));
+    case "heading": {
+      const level = [2, 3, 4].includes(Number(n.attrs?.level)) ? Number(n.attrs?.level) : 2;
+      return withKids("heading", { level, ...blockAlign(n.attrs) });
+    }
+    case "bulletList":
+    case "orderedList":
+    case "listItem":
+    case "blockquote":
+      return withKids(n.type);
+    case "image": {
+      if (!imageSrc(n.attrs?.src)) return null;
+      const attrs: Record<string, unknown> = { src: n.attrs!.src };
+      if (typeof n.attrs?.alt === "string" && n.attrs.alt.trim()) attrs.alt = n.attrs.alt.trim();
+      if (typeof n.attrs?.title === "string" && n.attrs.title.trim()) attrs.title = n.attrs.title.trim();
+      return { type: "image", attrs };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * A rich text document from an editor: reduced to the allowlist (no HTML, no scripts, safe links and image
+ * addresses only) and required to contain some text or an image.
+ */
+export const editedRichDocument = richDocument
+  .transform((doc) => ({ type: "doc" as const, content: doc.content.map(cleanNode).filter((c): c is DocNode => c !== null) as Record<string, unknown>[] }))
+  .refine((doc) => JSON.stringify(doc).match(/"type":"(text|image)"/), "Write some text first");
+
+/** The icons the Services page can show (Font Awesome keys). */
+export const serviceIcons = ["chalkboard-user", "book-open-reader", "comment-medical", "bullhorn"] as const;

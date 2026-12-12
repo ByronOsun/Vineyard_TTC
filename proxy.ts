@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
-import { publishedSlugs } from "@/lib/cms/slugs";
+import { isPublishedSlug } from "@/lib/cms/slugs";
 import { legacyRedirect } from "@/lib/legacy-redirects";
 
 /** A path no route matches, so the app's not-found page renders with a real 404 status. */
@@ -32,13 +32,13 @@ export async function proxy(request: NextRequest) {
 
   const article = /^\/vineyard-insights\/([^/]+)\/?$/.exec(pathname);
   if (article) {
-    if (previewing || (await publishedSlugs()).articles.has(safeDecode(article[1]) ?? "")) return NextResponse.next();
+    if (previewing || (await isPublishedSlug("articles", safeDecode(article[1]) ?? ""))) return NextResponse.next();
     return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
   }
 
   const book = /^\/publications\/([^/]+)\/?$/.exec(pathname);
   if (book) {
-    if (previewing || (await publishedSlugs()).books.has(safeDecode(book[1]) ?? "")) return NextResponse.next();
+    if (previewing || (await isPublishedSlug("books", safeDecode(book[1]) ?? ""))) return NextResponse.next();
     return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
   }
 

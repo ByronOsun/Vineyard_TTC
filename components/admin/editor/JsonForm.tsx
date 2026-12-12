@@ -1,23 +1,31 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { markupToRich, richToMarkup } from "@/lib/cms/rich-markup";
 import type { Rich } from "@/lib/content/types";
 import { inputClass } from "../ui";
 import { ImagePicker, type MediaOption } from "./ImagePicker";
+
+// The rich text editor is loaded only on the screens that use it.
+const RichTextEditor = dynamic(() => import("./RichTextEditor").then((m) => m.RichTextEditor), {
+  ssr: false,
+  loading: () => <div className="h-72 rounded-lg border border-slate-300 bg-slate-50" />,
+});
 
 /**
  * A generic editor for CMS content: renders a form for any JSON value, field by field.
  * - strings → text box (or a larger box for long text), numbers → number box, booleans → switch;
  * - `…Id` → image picker; `…Ids` → a list of images;
  * - arrays → lists you can add to, remove from and reorder; objects → grouped fields;
- * - fields marked `rich` → text where **bold** and new lines are kept.
+ * - fields marked `rich` → text where **bold** and new lines are kept; `richdoc` → the rich text editor;
+ * - `datetime` → date and time (stored as an ISO time, or none).
  * Hints (by path, with `*` for list positions) set labels, help text, kinds and hidden fields.
  * The server validates everything again when the draft is saved.
  */
 export type FieldHint = {
   label?: string;
   help?: string;
-  kind?: "text" | "textarea" | "rich" | "number" | "boolean" | "image" | "images" | "select";
+  kind?: "text" | "textarea" | "rich" | "richdoc" | "datetime" | "number" | "boolean" | "image" | "images" | "select";
   options?: { value: string; label: string }[];
   hidden?: boolean;
   /** For images: may be empty. */
@@ -34,6 +42,14 @@ const humanise = (key: string) =>
     .replace(/^./, (c) => c.toUpperCase())
     .replace(/\bhref\b/i, "Link")
     .replace(/\bog\b/i, "Social sharing");
+
+/** An ISO time as the value of a datetime-local box (this computer's time zone). */
+function toLocalInput(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 const hintFor = (hints: FieldHints, path: string) => hints[path.replace(/\[\d+\]/g, ".*").replace(/^\./, "")] ?? {};
 
@@ -119,7 +135,15 @@ function Field({ name, path, value, onChange, hints, media }: { name: string; pa
     return (
       <label className="mb-4 block" htmlFor={id}>
         <span className="mb-1 block text-[14px] font-semibold text-slate-800">{label}</span>
-        <input id={id} type="number" className={`${inputClass} max-w-40`} value={Number(value ?? 0)} onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))} />
+        <input
+          id={id}
+          type="number"
+          min={0}
+          className={`${inputClass} max-w-40`}
+          value={value === null ? "" : Number(value ?? 0)}
+          placeholder={hint.optional ? "none" : undefined}
+          onChange={(e) => onChange(e.target.value === "" ? (hint.optional ? null : 0) : Number(e.target.value))}
+        />
         {help}
       </label>
     );
@@ -131,11 +155,40 @@ function Field({ name, path, value, onChange, hints, media }: { name: string; pa
         <span className="mt-1 block text-[13px] text-slate-500">{hint.help ?? "Put **two asterisks** around bold words; a new line makes a line break."}</span>
       </label>
     );
+  if (kind === "richdoc")
+    return (
+      <div className="mb-4">
+        <span className="mb-1 block text-[14px] font-semibold text-slate-800">{label}</span>
+        <RichTextEditor value={value as never} onChange={(doc) => onChange(doc as Json)} media={media} label={label} />
+        {help}
+      </div>
+    );
+  if (kind === "datetime") {
+    // Shown and entered in this computer's time zone; stored as an exact time (ISO).
+    const local = typeof value === "string" ? toLocalInput(value) : "";
+    return (
+      <label className="mb-4 block" htmlFor={id}>
+        <span className="mb-1 block text-[14px] font-semibold text-slate-800">
+          {label}
+          <span className="ml-1 font-normal text-slate-500">(optional)</span>
+        </span>
+        <span className="flex flex-wrap items-center gap-2">
+          <input id={id} type="datetime-local" className={`${inputClass} max-w-64`} value={local} onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : null)} />
+          {value ? (
+            <button type="button" className="text-[13px] font-semibold text-[#1d36b8] hover:underline" onClick={() => onChange(null)}>
+              Clear
+            </button>
+          ) : null}
+        </span>
+        {help}
+      </label>
+    );
+  }
   if (kind === "select")
     return (
       <label className="mb-4 block" htmlFor={id}>
         <span className="mb-1 block text-[14px] font-semibold text-slate-800">{label}</span>
-        <select id={id} className={inputClass} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)}>
+        <select id={id} className={inputClass} value={String(value ?? "")} onChange={(e) => onChange(hint.optional && !e.target.value ? null : e.target.value)}>
           {hint.options?.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}

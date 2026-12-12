@@ -26,7 +26,7 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | 3. Public website integration | Pages, search, sitemap and metadata read from the CMS ([cms-content-management.md](cms-content-management.md)) | Done |
 | 4. Publishing and previews | Drafts, preview, publish/unpublish, versions, cache refresh (no approval step: one role) | Done |
 | 5. Site-wide editors | Settings, contact, navigation, SEO, pages and sections, home slides | Done |
-| 6. Content collections | Services, team, Insights, publications | Pending |
+| 6. Content collections | Services, team and counters, Insights (rich text editor, categories, scheduling), publications | Done |
 | 7. Media library | Uploads, validation, replacement, deletion protection | Pending |
 | 8. Inbox and dashboard | Enquiries, book orders, dashboard figures | Pending |
 | 9. Final testing and documentation | Security tests, documentation, full verification | Pending |
@@ -61,7 +61,8 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `lib/auth/authorise.ts` | Shared session-and-permission check for Server Actions |
 | `lib/cms/editor-actions.ts`, `lib/cms/editor-data.ts` | Editor Server Actions (save draft, publish several, add/remove/reorder, SEO) and editor data loading |
 | `lib/cms/rich-markup.ts`, `lib/admin/hints.ts` | Short rich text ↔ `**bold**` markup; editor field labels and help |
-| `components/admin/editor/` | Generic form (`JsonForm`), image picker, entity editor, SEO form |
+| `components/admin/editor/` | Generic form (`JsonForm`), image picker, entity editor, SEO form, rich text editor (`RichTextEditor`, Tiptap) |
+| `components/admin/CollectionList.tsx`, `components/admin/CategoryManager.tsx` | Lists of items edited in place (services, team, counters); Insights categories |
 
 ## Added packages
 
@@ -71,9 +72,10 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `postgres` | dependency | PostgreSQL driver (works with local PostgreSQL and Neon) |
 | `sharp` | dependency (moved from devDependencies) | Reads real image dimensions and formats; validates uploads |
 | `drizzle-kit` | devDependency | Generates SQL migrations from the schema |
+| `@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-text-align`, `@tiptap/extension-image` (3.35.2) | dependency | The rich text editor for Insights articles (admin only; loaded only on the article editor). `npm audit --omit=dev`: 0 vulnerabilities |
 | `tsx` | devDependency | Runs the TypeScript CLI scripts (import, migrations, bootstrap) with the project's `@/` paths. Not part of the deployed application |
 
-Still to be added in later stages (approved): Tiptap packages (Stage 6) and `@vercel/blob` (Stage 7).
+Still to be added (approved): `@vercel/blob` (Stage 7).
 
 ## Commands
 

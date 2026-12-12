@@ -40,10 +40,15 @@ export function MoveButtons({ type, id, prevId, nextId }: { type: string; id: st
   );
 }
 
-/** Deletes a list item after confirmation. */
-export function DeleteButton({ type, id, name }: { type: string; id: string; name: string }) {
+/** Deletes an item after confirmation; with `afterPath`, then goes there (from the item's own editor). */
+export function DeleteButton({ type, id, name, afterPath }: { type: string; id: string; name: string; afterPath?: string }) {
+  const router = useRouter();
   const [state, action, pending] = useActionState(deleteItemAction, idle);
-  useRefreshOnSuccess(state.status);
+  useEffect(() => {
+    if (state.status !== "success") return;
+    if (afterPath) router.push(afterPath);
+    else router.refresh();
+  }, [state, afterPath, router]);
   return (
     <form
       action={action}
@@ -109,5 +114,29 @@ export function AddMenuItemForm({ menu, parentId, label }: { menu: string; paren
         </div>
       </form>
     </details>
+  );
+}
+
+/**
+ * Adds a new, unpublished item of `type` (service, team member, counter, article, book). With `openPath`, goes to its
+ * editor (`openPath` + the new id); otherwise the list refreshes.
+ */
+export function AddItemButton({ type, label, openPath }: { type: string; label: string; openPath?: string }) {
+  const router = useRouter();
+  const [state, action, pending] = useActionState(createItemAction, idle);
+  useEffect(() => {
+    if (state.status !== "success") return;
+    const id = (state as { id?: string }).id;
+    if (openPath && id) router.push(`${openPath}${id}`);
+    else router.refresh();
+  }, [state, openPath, router]);
+  return (
+    <form action={action}>
+      {state.status === "error" ? <FormMessage state={state} /> : null}
+      <input type="hidden" name="type" value={type} />
+      <button type="submit" className={secondaryButtonClass} disabled={pending}>
+        {pending ? "Adding…" : label}
+      </button>
+    </form>
   );
 }

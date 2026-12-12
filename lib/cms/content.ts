@@ -29,10 +29,22 @@ async function previewing(): Promise<boolean> {
   return (await draftMode()).isEnabled;
 }
 
-async function load<T>(what: string, fromDb: (db: Database, opts: read.ReadOptions) => Promise<T>, builtIn: () => T): Promise<T> {
+/**
+ * Content that includes the articles is cached only until the next scheduled article is due, so it appears on its
+ * own at that time (give or take a minute) without anyone publishing again.
+ */
+async function untilNextScheduled(db: Database): Promise<number | null> {
+  const next = await read.readNextScheduled(db);
+  return next ? Math.max(60, Math.ceil((next.getTime() - Date.now()) / 1000)) : null;
+}
+
+async function load<T>(what: string, fromDb: (db: Database, opts: read.ReadOptions) => Promise<T>, builtIn: () => T, options: { scheduled?: boolean } = {}): Promise<T> {
   try {
-    const value = await fromDb(getDatabase(), { preview: await previewing() });
-    cacheLife("max");
+    const db = getDatabase();
+    const value = await fromDb(db, { preview: await previewing() });
+    const seconds = options.scheduled ? await untilNextScheduled(db) : null;
+    if (seconds) cacheLife({ stale: 60, revalidate: seconds, expire: seconds + 60 });
+    else cacheLife("max");
     return value;
   } catch (error) {
     console.error(`[cms] ${what}: database content unavailable, serving the built-in content (${error instanceof Error ? error.message : String(error)})`);
@@ -74,7 +86,7 @@ export async function getServicesContent() {
 export async function getInsightsContent() {
   "use cache";
   cacheTag(cmsTags.all, cmsTags.page("vineyard-insights"), cmsTags.articles, cmsTags.media);
-  return load("insights", read.readInsights, fallback.fallbackInsights);
+  return load("insights", read.readInsights, fallback.fallbackInsights, { scheduled: true });
 }
 
 export async function getArticle(slug: string) {
@@ -100,14 +112,13 @@ export async function getContactContent() {
 export async function getSeo(kind: "page" | "article" | "book", key: string): Promise<PageSeo | null> {
   "use cache";
   cacheTag(cmsTags.all, cmsTags.seo, cmsTags.media);
-  return load(`seo ${kind}/${key}`, (db) => read.readSeo(db, kind, key), () => fallback.fallbackSeo(kind, key));
+  return load(`seo ${kind}/${key}`, (db) => read.readSeo(db, kind, key), () => fallback.fallbackSeo(kind, key), { scheduled: kind === "article" });
 }
 
 /** Site-search index of the published content (rebuilt whenever any CMS content is published). */
 export async function getSearchIndex() {
   "use cache";
-  cacheTag(cmsTags.all, cmsTags.search);
-  cacheLife("max");
+  cacheTag(cmsTags.all, cmsTags.search, cmsTags.articles);
   const { buildIndexFrom } = await import("@/lib/search");
   const [home, about, services, insights, contact, settings] = await Promise.all([
     getHomeContent(),
@@ -117,5 +128,9 @@ export async function getSearchIndex() {
     getContactContent(),
     getSiteSettings(),
   ]);
+  // Rebuilt when the next scheduled article is due (like the Insights listing), otherwise kept until a publish.
+  const seconds = await untilNextScheduled(getDatabase()).catch(() => null);
+  if (seconds) cacheLife({ stale: 60, revalidate: seconds, expire: seconds + 60 });
+  else cacheLife("max");
   return buildIndexFrom({ home, about, services, insights, contact, settings });
 }

@@ -1,8 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
 import type { NavItem, SiteImage, SiteSettings } from "@/lib/cms/types";
-import { MainNav } from "./MainNav";
-import { OffCanvas } from "./OffCanvas";
+import { MainNav, MainNavView } from "./MainNav";
+import { OffCanvas, OffCanvasView } from "./OffCanvas";
 import { StickyHeader } from "./StickyHeader";
 
 /**
@@ -42,8 +43,14 @@ export function Header({
             </div>
           </div>
           <div className="flex flex-auto items-center justify-end px-[15px]">
-            <MainNav items={items} />
-            <OffCanvas items={items} contact={contact} social={social} />
+            {/* The current page is URL data: read inside Suspense, with the same menu (nothing marked current) as the
+                fallback, so routes rendered after the build keep a shared shell (Cache Components). */}
+            <Suspense fallback={<MainNavView items={items} pathname="" />}>
+              <MainNav items={items} />
+            </Suspense>
+            <Suspense fallback={<OffCanvasView items={items} contact={contact} social={social} pathname="" />}>
+              <OffCanvas items={items} contact={contact} social={social} />
+            </Suspense>
           </div>
         </div>
       </div>

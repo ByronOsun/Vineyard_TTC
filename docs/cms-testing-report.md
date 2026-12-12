@@ -103,3 +103,47 @@ Results recorded as each stage is completed. Everything was run locally (Docker 
   4. after "Publish all section changes" the visitor sees "Meet Our Team", without a rebuild;
   5. "+ Add" on a list adds a field and "Remove" takes it away;
   6. the original heading was put back and published the same way, and the public page shows "Meet The Team" again.
+
+## Stage 6 — Content collections
+
+- 17 database tests (`tests-db/collections.test.ts`):
+  - **Services:** a new service is unpublished until published, then appears at the end of the grid and refreshes
+    the services cache; an icon the page cannot show is refused; a published service cannot be deleted, an
+    unpublished one can.
+  - **Team and counters:** a new member with a LinkedIn link shows in preview only, then on the About page once
+    published; `http://` profile links and a missing photo are refused; hiding a counter and changing a number work.
+  - **Articles:** new articles get unique temporary addresses; a duplicate or malformed address is refused; the body
+    is cleaned to the allowlist (heading level 1 → 2, a `javascript:` link and image dropped, a code block and a
+    colour style dropped, unknown attributes removed); an empty body is refused.
+  - **Scheduling:** a scheduled article stays out of the listing and the published addresses, shows in preview, and
+    appears at its time, first in the listing with the scheduled date.
+  - **Archiving:** an archived article leaves the listing and preview.
+  - **Categories:** add (a duplicate is refused), rename (shown at once), delete (articles keep no category).
+  - **Books:** a new book with prices goes live; reordering works; negative or fractional prices and duplicate
+    addresses are refused; a published book cannot be deleted, and deleting an unpublished one removes its SEO record.
+  - **Access:** every new action refuses requests without a session; unknown types cannot be created or deleted.
+- 1 unit test (`tests/cms-slugs.test.ts`): a newly published address is found after the 5-second recheck, and
+  unknown addresses do not query the database more often.
+- Totals: 201 unit tests and 98 database tests pass; lint and type checks are clean; the production build succeeds.
+- Browser, production build (`next start`), temporary local administrator; the local database was snapshotted
+  before and restored afterwards:
+  1. the four new screens load, with no browser or server errors;
+  2. a service renamed as a draft is not visible to a visitor and is after publishing;
+  3. a new article opens in its editor; text, bold, a heading and a bullet list typed with the toolbar are kept
+     exactly; preview shows them; a visitor gets 404 before publishing and the article (200) after;
+  4. an article scheduled two days ahead and published stays 404 and out of the listing, and the admin list shows
+     it as Scheduled with its date;
+  5. a book price changed in a draft shows in the book page preview (2,345) and is discarded.
+
+Two defects found by the browser run and fixed:
+
+- **A page published after the build could not render** (articles and books not prerendered at build time): the
+  header menus read the current address outside a Suspense boundary, which a route's shared shell cannot do. The
+  menus now read it inside Suspense, with the same menu as the fallback. Pages prerendered at build are unchanged
+  (the current-page marker is still in their static HTML).
+- **A newly published address could answer 404 for up to 30 seconds**: the proxy runs as its own bundle, so the
+  publish action could not clear its list of published addresses. On a miss the proxy now reloads the list if it is
+  more than 5 seconds old.
+
+A first run also lost a few keystrokes typed straight after a toolbar click; the toolbar no longer takes the focus
+from the text.

@@ -156,4 +156,48 @@ against the same schema the public site reads with.
   removes its dropdown items. The last published hero slide cannot be removed. A new slide or menu item starts as an unpublished draft.
 - **SEO changes apply as soon as they are saved** (metadata has no visible preview). Each save is recorded as a new
   version, continuing the imported history, and in the activity log.
-- Services, team members, Insights articles and publications get their own editors in Stage 6.
+
+## Content collections (Stage 6)
+
+| Screen | Path | Edits |
+|---|---|---|
+| Services | `/admin/services` | The services of the “What we offer” grid: icon (the four the page can show), title, description; order; add; delete |
+| Team Members | `/admin/team` | People of “Meet the team”: name, role, photo, biography paragraphs and bullet points, Facebook / X / LinkedIn profiles (https only), show/hide, order, add, delete. Also the About page counters (icon, number, text, show/hide, order, add, delete) |
+| Vineyard Insights | `/admin/insights`, `/admin/insights/<id>` | Articles: title, web address, category, teaser, main photo, publication date, and the article itself in the rich text editor; categories (add, rename, delete) |
+| Publications | `/admin/publications`, `/admin/publications/<id>` | Books: titles, web address, author, cover, tagline, quote block, overview, sample pages, formats and prices (KES; empty = “price on request”); catalogue order; add; delete |
+
+All of these use the Stage 4 drafts: save a draft, preview, publish; every published version is kept and can be
+restored. New items start **unpublished**. Articles and books have their own SEO settings (link on the editor).
+
+### Rich text editor (Insights articles)
+
+Tiptap, offering only what the public article page renders: paragraphs, headings (H2–H4), bullet and numbered
+lists, quotes, bold, italic, underline, links, alignment, and images from the media library. Links must be site
+paths, `https://`, `mailto:` or `tel:`. Whatever is pasted or sent, the server reduces the article to that allowlist
+before saving (`editedRichDocument` in `lib/cms/schemas.ts`): no HTML, scripts, styles, event handlers or unsafe
+links can be stored, and the public renderer applies the same allowlist again.
+
+### Scheduling
+
+An article's **Publication date** is optional. Empty: it goes live when published, dated that day. A future time:
+after publishing, the article stays off the website (listing, article page, sitemap, search, 404 check) and appears
+on its own at that time. The cached listing is kept only until the next scheduled time, so no one needs to publish
+again (it shows within about a minute of the time). The admin list marks it **Scheduled**. A past time back-dates
+the article.
+
+### Rules and limitations
+
+- **Deleting:** services, team members, counters, articles and books can be deleted only when they are not on the
+  website (unpublish first). Articles can also be **archived** (off the site and out of preview, kept in the CMS).
+  Deleting a book keeps its past orders (they hold the book's title); deleting an article or book also removes its
+  SEO record.
+- **Web addresses** must be unique (checked when saving and publishing). Changing the address of a published
+  article or book breaks links to the old address; there are no automatic redirects.
+- **Photos and icons:** a team member needs a photo and a counter an icon (the page cannot show them without).
+  A new member or counter starts with a copy of the first one's photo or icon, to be replaced. Uploading new images
+  comes with the media library (Stage 7).
+- **Fields kept but not shown** by the current design are hidden or marked so in the editor (service details, image
+  and button; article author and photo caption), rather than offering edits that change nothing.
+- **Categories** are applied at once (they are labels). Deleting one leaves its articles without a category.
+- A newly published article or book page is reachable within **5 seconds** (the proxy's list of published
+  addresses is reloaded on a miss at most every 5 seconds).

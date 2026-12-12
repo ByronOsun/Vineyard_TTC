@@ -17,7 +17,7 @@ const sectionNames: Record<string, string> = {
   intro: "Who we are",
   mission: "Award photo and Mission, Vision & Values",
   "why-choose-us": "Why choose us",
-  counters: "Counters (background; the numbers are edited under Counters)",
+  counters: "Counters (background; the numbers are edited under Team Members)",
   team: "Meet the team (heading; the people are edited under Team Members)",
   clients: "Our clients",
   hero: "Banner",

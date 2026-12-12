@@ -5,7 +5,7 @@
  * No Next.js APIs here, so the mapping can be tested directly against the database (tests-db). Caching, tags and
  * the fallback live in lib/cms/content.ts.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, min, or } from "drizzle-orm";
 import type { Rich } from "@/lib/content/types";
 import type { Database } from "@/lib/db/client";
 import { entities, type EntityDef, type EntityType } from "./entities";
@@ -46,8 +46,14 @@ function imageOf(media: Map<string, SiteImage>, id: string | null | undefined, w
 
 // ------------------------------------------------------------------------------------------ preview support
 
-/** `preview`: also show unpublished (not archived) content and saved drafts (Draft Mode, administrators only). */
-export type ReadOptions = { preview?: boolean };
+/**
+ * `preview`: also show unpublished (not archived) content, scheduled articles and saved drafts (Draft Mode,
+ * administrators only). `now`: the current time (for scheduled articles; tests set it).
+ */
+export type ReadOptions = { preview?: boolean; now?: Date };
+
+/** Published articles whose scheduled time has come (or that have no schedule). */
+const articleIsOut = (now: Date) => or(isNull(t.articles.publishAt), lte(t.articles.publishAt, now));
 
 type Rowish = Record<string, unknown> & { status?: string; draftRevisionId?: string | null; position?: number };
 
@@ -240,9 +246,13 @@ export async function readServices(db: Database, opts: ReadOptions = {}): Promis
 export async function readArticles(db: Database, opts: ReadOptions = {}): Promise<ArticleContent[]> {
   const media = await readMedia(db);
   const categories = new Map((await db.select().from(t.articleCategories)).map((c) => [c.id, c.name]));
-  // In preview, an article that was never published shows today's date.
+  const now = opts.now ?? new Date();
+  // The date shown is the scheduled time when there is one, otherwise when it was first published. Scheduled
+  // articles stay off the public site until their time; in preview they show, as does an article never published
+  // (with today's date).
   const rows = shown(await mergeDrafts(db, "articles", await db.select().from(t.articles), opts), opts)
-    .map((a) => ({ a: { ...a, publishedAt: a.publishedAt ?? (opts.preview ? new Date() : null) }, category: a.categoryId ? (categories.get(a.categoryId) ?? null) : null }))
+    .filter((a) => opts.preview || !a.publishAt || a.publishAt <= now)
+    .map((a) => ({ a: { ...a, publishedAt: a.publishAt ?? a.publishedAt ?? (opts.preview ? now : null) }, category: a.categoryId ? (categories.get(a.categoryId) ?? null) : null }))
     .sort((x, y) => (y.a.publishedAt?.getTime() ?? 0) - (x.a.publishedAt?.getTime() ?? 0));
   return rows
     .filter(({ a }) => a.publishedAt)
@@ -304,7 +314,7 @@ export async function readSeo(db: Database, kind: "page" | "article" | "book", k
     [{ id: entityId } = { id: undefined }] = await db
       .select({ id: t.articles.id })
       .from(t.articles)
-      .where(and(eq(t.articles.slug, key), eq(t.articles.status, "published")));
+      .where(and(eq(t.articles.slug, key), eq(t.articles.status, "published"), articleIsOut(new Date())));
   else
     [{ id: entityId } = { id: undefined }] = await db
       .select({ id: t.books.id })
@@ -329,10 +339,19 @@ export async function readSeo(db: Database, kind: "page" | "article" | "book", k
   };
 }
 
-/** Slugs of published articles and books (sitemap, 404 handling). */
-export async function readPublishedSlugs(db: Database) {
+/** When the next scheduled article goes live (to end the cached listing then), or null. */
+export async function readNextScheduled(db: Database, now = new Date()): Promise<Date | null> {
+  const [{ next }] = await db
+    .select({ next: min(t.articles.publishAt) })
+    .from(t.articles)
+    .where(and(eq(t.articles.status, "published"), gt(t.articles.publishAt, now)));
+  return next ?? null;
+}
+
+/** Slugs of published articles (whose scheduled time has come) and books (sitemap, 404 handling). */
+export async function readPublishedSlugs(db: Database, now = new Date()) {
   const [a, b] = await Promise.all([
-    db.select({ slug: t.articles.slug }).from(t.articles).where(eq(t.articles.status, "published")),
+    db.select({ slug: t.articles.slug }).from(t.articles).where(and(eq(t.articles.status, "published"), articleIsOut(now))),
     db.select({ slug: t.books.slug }).from(t.books).where(eq(t.books.status, "published")),
   ]);
   return { articles: a.map((r) => r.slug), books: b.map((r) => r.slug) };

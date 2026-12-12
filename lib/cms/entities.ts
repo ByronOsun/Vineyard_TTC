@@ -5,12 +5,12 @@
  *
  * A "snapshot" is the editable fields of one row; drafts and versions store snapshots in content_revisions.
  */
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { cmsTags } from "./tags";
-import { bookFormats, bookOverview, bookQuote, href, parseSection, rich, richDocument, settingSchemas, type SectionType } from "./schemas";
+import { bookFormats, bookOverview, bookQuote, editedRichDocument, href, parseSection, rich, serviceIcons, settingSchemas, type SectionType } from "./schemas";
 
 z.config({ jitless: true });
 
@@ -38,6 +38,8 @@ export type EntityDef = {
   previewPath: (row: Record<string, unknown>, db: Database) => Promise<string>;
   /** Converts a snapshot to column values where types differ (e.g. ISO date strings to Date). */
   toColumns?: (snapshot: Record<string, unknown>) => Record<string, unknown>;
+  /** Checks that need the database (e.g. a unique web address); throws an Error with a message for the editor. */
+  check?: (db: Database, id: string, snapshot: Record<string, unknown>) => Promise<void>;
   /** Writes extra data that lives in other tables (team member links). */
   applyExtra?: (db: Database, id: string, snapshot: Record<string, unknown>) => Promise<void>;
   /** A short human name for lists. */
@@ -69,15 +71,15 @@ const slideSchema = z.object({
 });
 
 const counterFields = ["position", "iconId", "value", "label", "visible"];
-const counterSchema = z.object({ position, iconId: mediaId.nullable(), value: z.number().int().min(0).max(1_000_000), label: text, visible: z.boolean() });
+const counterSchema = z.object({ position, iconId: mediaId, value: z.number().int().min(0).max(1_000_000), label: text, visible: z.boolean() });
 
 const serviceFields = ["position", "icon", "title", "summary", "details", "imageId", "buttonLabel", "buttonHref"];
 const serviceSchema = z.object({
   position,
-  icon: text,
+  icon: z.enum(serviceIcons, "Choose one of the icons"),
   title: text,
   summary: rich,
-  details: richDocument.nullable(),
+  details: editedRichDocument.nullable(),
   imageId: mediaId.nullable(),
   buttonLabel: optionalText.nullable(),
   buttonHref: href.nullable(),
@@ -88,7 +90,7 @@ const memberSchema = z.object({
   position,
   name: text,
   role: text,
-  photoId: mediaId.nullable(),
+  photoId: mediaId,
   bioParagraphs: z.array(text),
   bioList: z.array(text),
   visible: z.boolean(),
@@ -104,7 +106,7 @@ const articleSchema = z.object({
   categoryId: z.uuid().nullable(),
   author: optionalText.nullable(),
   excerpt: optionalText,
-  body: richDocument,
+  body: editedRichDocument,
   imageId: mediaId.nullable(),
   imageCaption: optionalText.nullable(),
   publishAt: z.iso.datetime({ offset: true }).nullable(),
@@ -125,6 +127,17 @@ const bookSchema = z.object({
   excerpt: z.array(text),
   formats: bookFormats,
 });
+
+/** The web address (slug) must not be used by another item of the same kind. */
+const uniqueSlug =
+  (table: typeof t.articles | typeof t.books, what: string) =>
+  async (db: Database, id: string, s: Record<string, unknown>) => {
+    const [other] = await db
+      .select({ title: table.title })
+      .from(table as typeof t.articles)
+      .where(and(eq(table.slug, String(s.slug)), ne(table.id, id)));
+    if (other) throw new Error(`slug: the address "${String(s.slug)}" is already used by the ${what} "${other.title}"`);
+  };
 
 const navFields = ["position", "label", "href", "external", "enabled"];
 const navSchema = z.object({ position, label: text, href, external: z.boolean(), enabled: z.boolean() });
@@ -223,6 +236,7 @@ export const entities = {
     key: "id",
     hasStatus: true,
     validate: (s) => articleSchema.parse(s),
+    check: uniqueSlug(t.articles, "article"),
     snapshotOf: async (row) => {
       const s = pick(row, articleFields);
       return { ...s, publishAt: row.publishAt instanceof Date ? row.publishAt.toISOString() : null };
@@ -239,6 +253,7 @@ export const entities = {
     key: "id",
     hasStatus: true,
     validate: (s) => bookSchema.parse(s),
+    check: uniqueSlug(t.books, "book"),
     snapshotOf: async (row) => pick(row, bookFields),
     mediaRefs: (s) => idRefs(s, ["coverId"]),
     tags: async () => [cmsTags.books, cmsTags.seo, cmsTags.search],

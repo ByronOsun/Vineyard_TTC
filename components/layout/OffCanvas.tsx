@@ -27,9 +27,15 @@ const socialIcons: Record<SocialNetwork, typeof faFacebook> = {
  * Note: the original also showed a "Sign In" icon linking to Joomla's login; there is no CMS login any more,
  * so it is not reproduced (docs/migration-report.md).
  */
-export function OffCanvas({ items, contact, social }: { items: NavItem[]; contact: SiteSettings["contact"]; social: SiteSettings["social"] }) {
+type OffCanvasProps = { items: NavItem[]; contact: SiteSettings["contact"]; social: SiteSettings["social"] };
+
+export function OffCanvas(props: OffCanvasProps) {
+  return <OffCanvasView {...props} pathname={usePathname()} />;
+}
+
+/** The panel for a known page (`pathname`; empty: no item marked current); the header's Suspense fallback. */
+export function OffCanvasView({ items, contact, social, pathname }: OffCanvasProps & { pathname: string }) {
   const [open, setOpen] = useState(false);
-  const pathname = usePathname();
   const panelId = useId();
   const toggler = useRef<HTMLButtonElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);

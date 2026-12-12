@@ -16,8 +16,9 @@ import { cmsTags } from "./tags";
 z.config({ jitless: true });
 
 /**
- * Editor actions (Stage 5+): save a draft from an editor form, publish several items at once (a whole menu, a page's
- * sections), add and remove list items (slides, menu items), and SEO (applied directly). Every action checks the
+ * Editor actions (Stages 5–6): save a draft from an editor form, publish several items at once (a whole menu, a page's
+ * sections), add and remove items (slides, menu items, services, team members, counters, articles, books), Insights
+ * categories, and SEO (applied directly). Every action checks the
  * session and permission on the server.
  */
 
@@ -79,24 +80,100 @@ export async function publishManyAction(_prev: FormState, form: FormData): Promi
   }
 }
 
-/** Types that editors may add to and remove from (lists). */
-const listTypes = ["homepage_slides", "navigation_items"] as const;
+/** Types that editors may add to and remove from. */
+const listTypes = ["homepage_slides", "navigation_items", "services", "team_members", "counters", "articles", "books"] as const;
 type ListType = (typeof listTypes)[number];
+const isListType = (v: unknown): v is ListType => listTypes.includes(v as ListType);
+
+const tableOf = {
+  homepage_slides: t.homepageSlides,
+  navigation_items: t.navigationItems,
+  services: t.services,
+  team_members: t.teamMembers,
+  counters: t.counters,
+  articles: t.articles,
+  books: t.books,
+} as const;
+
+/** A short random suffix for the temporary web address of a new item (renamed by the editor). */
+const suffix = () => Math.random().toString(36).slice(2, 8);
+
+async function nextPosition(db: ReturnType<typeof getDatabase>, table: typeof t.services) {
+  const [{ last }] = await db.select({ last: max(table.position) }).from(table);
+  return (last ?? -1) + 1;
+}
 
 /**
- * Adds an item as a copy of a template (validated), NOT published: it appears on the site only after publishing.
- * Menu items: `menu` and optional `parentId` say where.
+ * The starting values of a new item. Photos and icons start as a copy of the first item's (the editor changes
+ * them); everything else starts blank. Validated like any edit.
  */
-export async function createItemAction(_prev: FormState, form: FormData): Promise<FormState> {
+async function starter(db: ReturnType<typeof getDatabase>, type: Exclude<ListType, "navigation_items">, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+  switch (type) {
+    case "homepage_slides":
+      return { ...input, position: await nextPosition(db, t.homepageSlides as unknown as typeof t.services) };
+    case "services": {
+      return { position: await nextPosition(db, t.services), icon: "comment-medical", title: "New service", summary: ["Describe the service here."], details: null, imageId: null, buttonLabel: null, buttonHref: null };
+    }
+    case "team_members": {
+      const [first] = await db.select().from(t.teamMembers).orderBy(t.teamMembers.position).limit(1);
+      const [anyImage] = await db.select({ id: t.mediaAssets.id }).from(t.mediaAssets).limit(1);
+      const photoId = first?.photoId ?? anyImage?.id;
+      if (!photoId) throw new PublishingError("Add an image to the media library first.");
+      return { position: await nextPosition(db, t.teamMembers as unknown as typeof t.services), name: "New team member", role: "Role", photoId, bioParagraphs: ["About this person."], bioList: [], visible: true, links: [] };
+    }
+    case "counters": {
+      const [first] = await db.select().from(t.counters).orderBy(t.counters.position).limit(1);
+      if (!first?.iconId) throw new PublishingError("Add an icon to the media library first.");
+      return { position: await nextPosition(db, t.counters as unknown as typeof t.services), iconId: first.iconId, value: 0, label: "New counter", visible: true };
+    }
+    case "articles": {
+      const [category] = await db.select().from(t.articleCategories).orderBy(t.articleCategories.name).limit(1);
+      return {
+        slug: `new-article-${suffix()}`,
+        title: "New article",
+        categoryId: category?.id ?? null,
+        author: null,
+        excerpt: "",
+        body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Start writing here." }] }] },
+        imageId: null,
+        imageCaption: null,
+        publishAt: null,
+      };
+    }
+    case "books":
+      return {
+        position: await nextPosition(db, t.books as unknown as typeof t.services),
+        slug: `new-book-${suffix()}`,
+        title: "New book",
+        shortTitle: "New book",
+        author: null,
+        coverId: null,
+        coverAlt: "Cover of the new book",
+        tagline: "A short line about the book.",
+        quote: { lead: "A quote", body: "about the book", emphasis: "in a few words", by: "Name", role: "Role" },
+        overview: { heading: "About the book", intro: ["Introduce the book here."], topicsLead: "It covers:", topics: ["A topic"], outro: [], closing: [] },
+        excerpt: [],
+        formats: { hardcopy: { available: false, price: null }, ebook: { available: false, price: null } },
+      };
+  }
+}
+
+/**
+ * Adds an item, NOT published: it appears on the site only after publishing. Menu items: `menu` and optional
+ * `parentId` say where, and the text and link come from the form; slides copy the given template; other types start
+ * from `starter`. Returns the new item's id (for editors that open it).
+ */
+export async function createItemAction(_prev: FormState, form: FormData): Promise<FormState & { id?: string }> {
   const auth = await authorise("content.edit");
   if (!auth.ok) return auth.state;
   try {
-    const type = form.get("type") as ListType;
-    if (!listTypes.includes(type)) throw new PublishingError("Invalid request.");
+    const type = form.get("type");
+    if (!isListType(type)) throw new PublishingError("Invalid request.");
     const def = entities[type] as EntityDef;
-    const input = parseJson(form) as Record<string, unknown>;
     const db = getDatabase();
+    let id: string;
     if (type === "navigation_items") {
+      const input = parseJson(form) as Record<string, unknown>;
       const menu = z.enum(["main", "footer", "landing"]).parse(form.get("menu"));
       const parentId = form.get("parentId") ? z.uuid().parse(form.get("parentId")) : null;
       const [{ last }] = await db
@@ -104,47 +181,114 @@ export async function createItemAction(_prev: FormState, form: FormData): Promis
         .from(t.navigationItems)
         .where(and(eq(t.navigationItems.menu, menu), parentId ? eq(t.navigationItems.parentId, parentId) : undefined));
       const values = def.validate({ ...input, position: (last ?? -1) + 1 }, {}) as { label: string; href: string; external: boolean; enabled: boolean; position: number };
-      const [row] = await db.insert(t.navigationItems).values({ ...values, menu, parentId, status: "draft", updatedBy: auth.session.admin.id }).returning();
-      await logActivity(db, { actorId: auth.session.admin.id, action: "content.create", entityType: type, entityId: row.id, summary: `${auth.session.admin.name} added menu item "${row.label}" (not published yet)` });
+      [{ id }] = await db.insert(t.navigationItems).values({ ...values, menu, parentId, status: "draft", updatedBy: auth.session.admin.id }).returning({ id: t.navigationItems.id });
     } else {
-      const [{ last }] = await db.select({ last: max(t.homepageSlides.position) }).from(t.homepageSlides);
-      const values = def.validate({ ...input, position: (last ?? -1) + 1 }, {}) as typeof t.homepageSlides.$inferInsert;
-      const [row] = await db.insert(t.homepageSlides).values({ ...values, status: "draft", updatedBy: auth.session.admin.id }).returning();
-      await logActivity(db, { actorId: auth.session.admin.id, action: "content.create", entityType: type, entityId: row.id, summary: `${auth.session.admin.name} added a home slide (not published yet)` });
+      const input = type === "homepage_slides" ? (parseJson(form) as Record<string, unknown>) : {};
+      const snapshot = def.validate(await starter(db, type, input), {});
+      const { links: _links, ...fields } = snapshot;
+      void _links;
+      const table = tableOf[type] as typeof t.services;
+      [{ id }] = await db
+        .insert(table)
+        .values({
+          ...(def.toColumns ? def.toColumns(fields) : fields),
+          // A service's internal key (not edited, not shown).
+          ...(type === "services" ? { slug: `service-${suffix()}` } : {}),
+          status: "draft",
+          updatedBy: auth.session.admin.id,
+        } as typeof t.services.$inferInsert)
+        .returning({ id: table.id });
     }
-    return { status: "success", message: "Added (not published yet). Edit it, preview, then publish." };
+    await logActivity(db, { actorId: auth.session.admin.id, action: "content.create", entityType: type, entityId: id, summary: `${auth.session.admin.name} added a ${def.label.toLowerCase()} (not published yet)` });
+    return { status: "success", message: "Added (not published yet). Edit it, preview, then publish.", id };
   } catch (e) {
     if (e instanceof z.ZodError) return { status: "error", message: `Not added: ${e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` };
     return failed(e);
   }
 }
 
-/** Removes a list item (and a menu item's sub-items). The last published home slide cannot be removed. */
+/**
+ * Removes an item (a menu item with its sub-items; a team member with their profile links). Slides and menu items
+ * can be removed at any time (the last published slide is protected); services, team members, counters, articles
+ * and books only once they are not on the website, so nothing public disappears by accident.
+ */
 export async function deleteItemAction(_prev: FormState, form: FormData): Promise<FormState> {
   const auth = await authorise("content.delete");
   if (!auth.ok) return auth.state;
   try {
     const { type, id } = target(form);
-    if (!listTypes.includes(type as ListType)) throw new PublishingError("This content cannot be deleted here.");
+    if (!isListType(type)) throw new PublishingError("This content cannot be deleted here.");
     const db = getDatabase();
     const def = entities[type] as EntityDef;
-    // The id column of THIS type's table (slides or menu items).
-    const table = (type === "homepage_slides" ? t.homepageSlides : t.navigationItems) as typeof t.homepageSlides;
+    // The id column of THIS type's table.
+    const table = tableOf[type] as unknown as typeof t.homepageSlides;
     const [row] = await db.select().from(table).where(eq(table.id, id));
     if (!row) throw new PublishingError("Not found.");
     if (type === "homepage_slides" && row.status === "published") {
       const published = await db.select({ id: t.homepageSlides.id }).from(t.homepageSlides).where(and(eq(t.homepageSlides.status, "published"), eq(t.homepageSlides.enabled, true)));
       if (published.length <= 1) throw new PublishingError("The home screen needs at least one published slide.");
     }
+    if (type !== "homepage_slides" && type !== "navigation_items" && row.status === "published")
+      throw new PublishingError(`This ${def.label.toLowerCase()} is on the website. Unpublish it first, then delete it.`);
     const tags = await def.tags(row, db);
     await db.transaction(async (tx) => {
       await tx.delete(t.mediaUsages).where(and(eq(t.mediaUsages.entityType, type), eq(t.mediaUsages.entityId, id)));
+      if (type === "articles" || type === "books") await tx.delete(t.seoMetadata).where(and(eq(t.seoMetadata.entityType, type === "articles" ? "article" : "book"), eq(t.seoMetadata.entityId, id)));
       await tx.delete(table).where(eq(table.id, id));
       await logActivity(tx, { actorId: auth.session.admin.id, action: "content.delete", entityType: type, entityId: id, summary: `${auth.session.admin.name} deleted ${def.label.toLowerCase()} "${def.name(row)}"` });
     });
     if (row.status === "published") refresh(tags);
     return { status: "success", message: "Deleted." };
   } catch (e) {
+    return failed(e);
+  }
+}
+
+// ------------------------------------------------------------------------------------------ article categories
+
+const categoryName = z.string().trim().min(1, "Enter a name").max(60);
+const slugify = (name: string) =>
+  name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "category";
+
+/**
+ * Adds, renames or deletes an Insights category. Categories are labels, applied at once; deleting one leaves its
+ * articles without a category.
+ */
+export async function categoryAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const auth = await authorise("content.edit");
+  if (!auth.ok) return auth.state;
+  try {
+    const op = z.enum(["add", "rename", "delete"]).parse(form.get("op"));
+    const db = getDatabase();
+    const actor = auth.session.admin;
+    if (op === "add") {
+      const name = categoryName.parse(form.get("name"));
+      const slug = slugify(name);
+      const [clash] = await db.select().from(t.articleCategories).where(eq(t.articleCategories.slug, slug));
+      if (clash) throw new PublishingError(`There is already a category "${clash.name}".`);
+      const [row] = await db.insert(t.articleCategories).values({ slug, name }).returning();
+      await logActivity(db, { actorId: actor.id, action: "category.create", entityType: "article_categories", entityId: row.id, summary: `${actor.name} added the Insights category "${name}"` });
+    } else {
+      const id = z.uuid().parse(form.get("id"));
+      const [row] = await db.select().from(t.articleCategories).where(eq(t.articleCategories.id, id));
+      if (!row) throw new PublishingError("Not found.");
+      if (op === "rename") {
+        const name = categoryName.parse(form.get("name"));
+        await db.update(t.articleCategories).set({ name, updatedAt: new Date() }).where(eq(t.articleCategories.id, id));
+        await logActivity(db, { actorId: actor.id, action: "category.update", entityType: "article_categories", entityId: id, summary: `${actor.name} renamed the Insights category "${row.name}" to "${name}"` });
+      } else {
+        await db.delete(t.articleCategories).where(eq(t.articleCategories.id, id));
+        await logActivity(db, { actorId: actor.id, action: "category.delete", entityType: "article_categories", entityId: id, summary: `${actor.name} deleted the Insights category "${row.name}"` });
+      }
+    }
+    refresh([cmsTags.articles, cmsTags.search]);
+    return { status: "success", message: op === "add" ? "Category added." : op === "rename" ? "Category renamed. The website shows it now." : "Category deleted." };
+  } catch (e) {
+    if (e instanceof z.ZodError) return { status: "error", message: e.issues.map((i) => i.message).join("; ") };
     return failed(e);
   }
 }

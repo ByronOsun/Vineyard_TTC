@@ -22,7 +22,14 @@ const subLinkClass =
  * dropdown (lib/nav.ts) open it on hover, and on the chevron button for keyboard and touch (Escape closes it).
  */
 export function MainNav({ items }: { items: NavItem[] }) {
-  const pathname = usePathname();
+  return <MainNavView items={items} pathname={usePathname()} />;
+}
+
+/**
+ * The menu for a known page (`pathname`; empty: no item marked current). Used as the Suspense fallback in the
+ * header, so pages rendered after the build (e.g. a newly published article) still get the full menu at once.
+ */
+export function MainNavView({ items, pathname }: { items: NavItem[]; pathname: string }) {
   // The open dropdown remembers the page it was opened on, so it counts as closed once the page changes.
   const [openState, setOpenState] = useState<{ href: string; path: string } | null>(null);
   const open = openState?.path === pathname ? openState.href : null;

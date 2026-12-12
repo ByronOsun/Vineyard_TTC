@@ -12,7 +12,8 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
+  // Uploaded images are served from Vercel Blob in production (article texts show them directly).
+  "img-src 'self' blob: data: https://*.public.blob.vercel-storage.com",
   "font-src 'self'",
   "connect-src 'self'",
   "object-src 'none'",
@@ -56,6 +57,12 @@ const nextConfig: NextConfig = {
     // Next 16 requires an explicit allowlist. 90 is used for photographs so originals are not visibly recompressed.
     qualities: [75, 90],
     formats: ["image/avif", "image/webp"],
+    // Images uploaded in the CMS (Stage 7): Vercel Blob in production; /media/uploads/ with local storage.
+    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/uploads/**", search: "" }],
+  },
+  experimental: {
+    // Media uploads go through a Server Action: up to 4 MB images (Vercel's request limit is 4.5 MB).
+    serverActions: { bodySizeLimit: "4.5mb" },
   },
   turbopack: {
     rules: {

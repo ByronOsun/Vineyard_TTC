@@ -15,7 +15,7 @@ export const adminNav: readonly AdminNavItem[] = [
   { label: "Team Members", href: "/admin/team", permission: "content.edit", ready: true, stage: 6 },
   { label: "Vineyard Insights", href: "/admin/insights", permission: "content.edit", ready: true, stage: 6 },
   { label: "Publications", href: "/admin/publications", permission: "content.edit", ready: true, stage: 6 },
-  { label: "Media Library", href: "/admin/media", permission: "media.upload", ready: false, stage: 7 },
+  { label: "Media Library", href: "/admin/media", permission: "media.upload", ready: true, stage: 7 },
   { label: "Navigation", href: "/admin/navigation", permission: "navigation.edit", ready: true, stage: 5 },
   { label: "Contact Information", href: "/admin/contact", permission: "settings.edit", ready: true, stage: 5 },
   { label: "Contact Enquiries", href: "/admin/enquiries", permission: "enquiries.view", ready: false, stage: 8 },

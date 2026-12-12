@@ -147,3 +147,36 @@ Two defects found by the browser run and fixed:
 
 A first run also lost a few keystrokes typed straight after a toolbar click; the toolbar no longer takes the focus
 from the text.
+
+## Stage 7 — Media library
+
+- 9 database tests (`tests-db/media.test.ts`), with local storage in a temporary folder and Vercel Blob mocked:
+  - **Upload:** a JPEG carrying camera make/model and GPS data is stored re-encoded, with no EXIF and no trace of
+    the camera name; real dimensions, type, size and uploader are recorded; the key is unguessable; logged.
+  - **Refused:** an SVG with a script (as `.svg` and renamed `.png`), PHP code named `.jpg`, a GIF, a file over 4 MB,
+    a 12,000-pixel-wide image, a missing description, and a duplicate. Only the one accepted file reached the disk.
+  - **Where used:** an image used only by a draft, then by a published team member (shown on the About page with
+    its size and description), then inside an article's text, is reported in each case, and deletion is refused.
+  - **Delete:** original images cannot be deleted; an unused upload is deleted with its file; caches refreshed.
+  - **Replace:** a used image is replaced; the About page and the article text show the new file; the old file is
+    kept because a published version names its address; replacing with the same image is refused; replacing an
+    original image leaves its file in `public/`.
+  - **Details:** a new description reaches the site; a blank one is refused.
+  - **Blob:** without a token uploads are refused; with one, the file goes to Blob as public with the server token
+    and no overwrite; the record stores the Blob URL; the token appears in neither the response nor the database;
+    delete removes the Blob.
+  - **Access:** all four media actions refuse requests without a session.
+- 2 unit tests (`tests/media-route.test.ts`): the local media route serves an upload with `nosniff` and a sandboxing
+  CSP, and answers 404 for other files, path traversal (`..`), other extensions, upper-case names, missing files, and
+  whenever Blob storage is configured.
+- Totals: 205 unit tests and 107 database tests pass; lint and type checks are clean; the production build succeeds.
+- Browser, production build (`next start`), temporary local administrator, uploads in a scratch folder; the local
+  database was snapshotted before and restored afterwards:
+  1. the library lists the 29 original images;
+  2. choosing an SVG shows a warning and disables Upload;
+  3. from a team member's photo picker, "Upload a new image" uploads a JPEG and selects it; saved as a draft, it
+     shows in preview only; after publishing, visitors see it; the file is served (`image/jpeg`, `nosniff`) and the
+     optimised version too; the stored file has no EXIF data;
+  4. the image's page shows "Used in 1 place: Team member …" and offers no Delete;
+  5. Replace with a PNG: visitors see the new image at once, and the old file is removed (no version refers to its
+     address).

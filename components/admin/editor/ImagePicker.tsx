@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { createPortal } from "react-dom";
+import { MediaUploadForm } from "../MediaForms";
 import { secondaryButtonClass } from "../ui";
 
 export type MediaOption = { id: string; url: string; alt: string; width: number | null; height: number | null; folder: string; filename: string };
@@ -22,8 +24,12 @@ export function ImagePicker({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const current = media.find((m) => m.id === value);
-  const shown = media.filter((m) => !query || `${m.filename} ${m.alt} ${m.folder}`.toLowerCase().includes(query.toLowerCase()));
+  const [uploading, setUploading] = useState(false);
+  // Images uploaded from this picker (until the page reloads with the full library).
+  const [added, setAdded] = useState<MediaOption[]>([]);
+  const all = [...added.filter((a) => !media.some((m) => m.id === a.id)), ...media];
+  const current = all.find((m) => m.id === value);
+  const shown = all.filter((m) => !query || `${m.filename} ${m.alt} ${m.folder}`.toLowerCase().includes(query.toLowerCase()));
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3">
@@ -40,7 +46,9 @@ export function ImagePicker({
           </button>
         ) : null}
       </div>
-      {open ? (
+      {/* Rendered at the end of the page, outside the editor's form: the dialog contains its own upload form. */}
+      {open
+        ? createPortal(
         <div role="dialog" aria-modal="true" aria-label={`Choose ${label}`} className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setOpen(false)}>
           <div className="max-h-[85dvh] w-full max-w-4xl overflow-y-auto rounded-xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -53,10 +61,29 @@ export function ImagePicker({
                 className="w-56 rounded-lg border border-slate-300 px-3 py-1.5 text-[14px]"
                 autoFocus
               />
-              <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
-                Close
-              </button>
+              <span className="flex gap-2">
+                <button type="button" className={secondaryButtonClass} aria-expanded={uploading} onClick={() => setUploading((v) => !v)}>
+                  {uploading ? "Cancel upload" : "Upload a new image"}
+                </button>
+                <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
+                  Close
+                </button>
+              </span>
             </div>
+            {uploading ? (
+              <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <MediaUploadForm
+                  compact
+                  folders={[...new Set(all.map((m) => m.folder))].sort()}
+                  onUploaded={(m) => {
+                    setAdded((list) => [m, ...list]);
+                    onChange(m.id);
+                    setUploading(false);
+                    setOpen(false);
+                  }}
+                />
+              </div>
+            ) : null}
             <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4">
               {shown.map((m) => (
                 <li key={m.id}>
@@ -77,8 +104,10 @@ export function ImagePicker({
               ))}
             </ul>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

@@ -4,7 +4,7 @@
 > database, Blob store, environment variable, DNS record or administrator account has been created or changed.
 > Each production step below needs explicit approval from the owner first.
 
-This document grows with each stage. Current scope: the database (Stage 1).
+This document grows with each stage. Current scope: the database (Stage 1) and media storage (Stage 7).
 
 ## Environments
 
@@ -54,3 +54,17 @@ before the deployment that needs them:
 
 If a migration fails, nothing is half-applied inside a migration file (each runs in a transaction); restore from the
 branch taken in step 2 if needed.
+
+## Production media storage (Vercel Blob) — procedure, for when it is approved
+
+1. **Create the store.** Vercel → Storage → Create → Blob, and connect it to this project. Vercel adds
+   `BLOB_READ_WRITE_TOKEN` to the project's environment variables (never commit or share it; it is not visible in
+   the CMS).
+2. **Set** `MEDIA_STORAGE=blob` in Vercel's environment variables (Production; and Preview, with a separate store, if
+   wanted).
+3. **Deploy.** `next.config.ts` already allows `https://*.public.blob.vercel-storage.com/uploads/**` for optimised
+   images and in the Content-Security-Policy.
+4. **Check** with one upload in `/admin/media`, then delete it.
+
+Nothing needs migrating: the original 29 images stay in `public/` (deployed with the site) and are **not** uploaded
+to Blob. With `MEDIA_STORAGE=local` on Vercel, uploads are refused (the server's disk is read-only).

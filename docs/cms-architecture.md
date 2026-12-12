@@ -27,7 +27,7 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | 4. Publishing and previews | Drafts, preview, publish/unpublish, versions, cache refresh (no approval step: one role) | Done |
 | 5. Site-wide editors | Settings, contact, navigation, SEO, pages and sections, home slides | Done |
 | 6. Content collections | Services, team and counters, Insights (rich text editor, categories, scheduling), publications | Done |
-| 7. Media library | Uploads, validation, replacement, deletion protection | Pending |
+| 7. Media library | Uploads (local / Vercel Blob), Sharp validation and cleaning, replacement, where-used and deletion protection | Done |
 | 8. Inbox and dashboard | Enquiries, book orders, dashboard figures | Pending |
 | 9. Final testing and documentation | Security tests, documentation, full verification | Pending |
 
@@ -62,6 +62,9 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `lib/cms/editor-actions.ts`, `lib/cms/editor-data.ts` | Editor Server Actions (save draft, publish several, add/remove/reorder, SEO) and editor data loading |
 | `lib/cms/rich-markup.ts`, `lib/admin/hints.ts` | Short rich text ↔ `**bold**` markup; editor field labels and help |
 | `components/admin/editor/` | Generic form (`JsonForm`), image picker, entity editor, SEO form, rich text editor (`RichTextEditor`, Tiptap) |
+| `lib/media/` | Upload checks and cleaning (`process.ts`, Sharp), storage adapters (`storage.ts`: local / Vercel Blob), where-used (`references.ts`), Server Actions (`actions.ts`) |
+| `app/media/[...path]/route.ts` | Serves locally stored uploads (development storage only) |
+| `components/admin/MediaForms.tsx`, `components/admin/MediaGrid.tsx` | Upload, details, replace and delete forms; the library grid |
 | `components/admin/CollectionList.tsx`, `components/admin/CategoryManager.tsx` | Lists of items edited in place (services, team, counters); Insights categories |
 
 ## Added packages
@@ -73,9 +76,10 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `sharp` | dependency (moved from devDependencies) | Reads real image dimensions and formats; validates uploads |
 | `drizzle-kit` | devDependency | Generates SQL migrations from the schema |
 | `@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-text-align`, `@tiptap/extension-image` (3.35.2) | dependency | The rich text editor for Insights articles (admin only; loaded only on the article editor). `npm audit --omit=dev`: 0 vulnerabilities |
+| `@vercel/blob` (2.9.0) | dependency | Stores uploads in Vercel Blob in production (used only when `MEDIA_STORAGE=blob`). Its dependency chain pinned an older Zod with a high-severity advisory; `package.json` `overrides` makes that nested package use Zod `^4.6.6` (the range its upstream already uses). `npm audit --omit=dev`: 0 vulnerabilities |
 | `tsx` | devDependency | Runs the TypeScript CLI scripts (import, migrations, bootstrap) with the project's `@/` paths. Not part of the deployed application |
 
-Still to be added (approved): `@vercel/blob` (Stage 7).
+All approved packages are now installed.
 
 ## Commands
 

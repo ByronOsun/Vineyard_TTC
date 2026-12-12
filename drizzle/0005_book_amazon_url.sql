@@ -1,0 +1,2 @@
+ALTER TABLE "books" ADD COLUMN "amazon_url" text;--> statement-breakpoint
+ALTER TABLE "books" ADD CONSTRAINT "books_amazon_url_https" CHECK ("books"."amazon_url" is null or "books"."amazon_url" like 'https://%');

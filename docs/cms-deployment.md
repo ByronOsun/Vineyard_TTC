@@ -98,7 +98,7 @@ Work through the steps in order. Tick each one only when its check passes.
       `Migrating REMOTE database "neondb" on ep-….neon.tech…` and the administrator command prints
       `Create the first administrator in "neondb" on ep-….neon.tech` before doing anything; the import names its target
       on the **Target** line of its report. Stop if any of them says `local` or `127.0.0.1`.
-- [ ] Apply the migrations (`drizzle/0000` … `0004`):
+- [ ] Apply the migrations (`drizzle/0000` … `0005`):
       ```bash
       DATABASE_URL="$NEON_DIRECT_URL" CMS_CONFIRM_PRODUCTION_MIGRATION=neondb npm run db:migrate -- --production
       ```
@@ -129,6 +129,12 @@ Work through the steps in order. Tick each one only when its check passes.
 - [ ] Create a Neon branch, e.g. `after-import` (an instant copy to return to).
 - [ ] Keep the terminal open for step 6, or close it now and load `NEON_DIRECT_URL` again then. When finished:
       `unset NEON_DIRECT_URL`.
+
+**Migration `0005` (Amazon links) must be applied before the code that uses it is deployed**: that code reads
+`books.amazon_url`, and without the column the Publications pages fall back to the built-in content and the book
+editor fails. It leaves existing books without an address (the import never changes existing records), so afterwards
+set each book's **Amazon product page** in `/admin/publications` and publish. Until then that book's order buttons
+keep opening the site's own order form.
 
 For later migrations: create a Neon branch first, then load the direct string and migrate the same way (never with the
 pooled string). Each migration file runs in a transaction; restore from the branch if anything goes wrong.

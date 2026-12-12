@@ -180,6 +180,7 @@ export function fallbackPublications(): PublicationsContent {
       overview: copy(b.overview),
       excerpt: [...b.excerpt],
       formats: copy(b.formats),
+      amazonUrl: b.amazonUrl,
     })),
   };
 }

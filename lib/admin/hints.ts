@@ -184,6 +184,11 @@ export const bookHints: FieldHints = {
   "overview.closing": { label: "Closing paragraphs" },
   excerpt: { label: "Sample pages", help: "Paragraphs shown in the flip-book preview. Optional." },
   formats: { label: "Formats and prices", help: "Price in Kenyan shillings, whole numbers. Empty price: “price on request”." },
+  amazonUrl: {
+    label: "Amazon product page",
+    optional: true,
+    help: "The book's full Amazon address (https://…). When set, “Order your copy” and “Checkout” open it in a new tab; when empty, they open the site's own order form.",
+  },
   "formats.hardcopy": { label: "Hard copy" },
   "formats.ebook": { label: "Ebook" },
   "formats.hardcopy.available": { label: "Available" },

@@ -1,4 +1,5 @@
 import { faWhatsapp } from "@fortawesome/free-brands-svg-icons";
+import { faCartShopping } from "@fortawesome/free-solid-svg-icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -100,7 +101,7 @@ async function BookDetails({ params }: { params: PageProps<"/publications/[slug]
             {book.title}
           </h1>
           <FlipBook
-            book={{ title: book.title, shortTitle: book.shortTitle, author: book.author, cover: book.cover, coverAlt: book.coverAlt, tagline: book.tagline, overview: book.overview }}
+            book={{ title: book.title, shortTitle: book.shortTitle, author: book.author, cover: book.cover, coverAlt: book.coverAlt, tagline: book.tagline, overview: book.overview, amazonUrl: book.amazonUrl }}
           />
         </div>
 
@@ -116,9 +117,17 @@ async function BookDetails({ params }: { params: PageProps<"/publications/[slug]
               </p>
             </div>
             <div className={s.orderActions}>
-              <Suspense fallback={<span className={s.checkoutButton} aria-hidden="true">Checkout</span>}>
-                <Checkout book={book} />
-              </Suspense>
+              {book.amazonUrl ? (
+                // Sold on Amazon: the book's own product page, in a new tab.
+                <a className={s.checkoutButton} href={book.amazonUrl} target="_blank" rel="noopener noreferrer">
+                  <Icon icon={faCartShopping} />
+                  Checkout
+                </a>
+              ) : (
+                <Suspense fallback={<span className={s.checkoutButton} aria-hidden="true">Checkout</span>}>
+                  <Checkout book={book} />
+                </Suspense>
+              )}
               <a className={s.whatsappButton} href={whatsappOrderHref(book.title)} target="_blank" rel="noopener noreferrer">
                 <Icon icon={faWhatsapp} /> WhatsApp
               </a>

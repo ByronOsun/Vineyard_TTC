@@ -295,6 +295,7 @@ export async function readPublications(db: Database, opts: ReadOptions = {}): Pr
         overview: b.overview as BookContent["overview"],
         excerpt: b.excerpt as string[],
         formats: b.formats as BookContent["formats"],
+        amazonUrl: b.amazonUrl ?? null,
       }),
     ),
   };

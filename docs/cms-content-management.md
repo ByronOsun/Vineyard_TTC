@@ -183,7 +183,7 @@ against the same schema the public site reads with.
 | Services | `/admin/services` | The services of the “What we offer” grid: icon (the four the page can show), title, description; order; add; delete |
 | Team Members | `/admin/team` | People of “Meet the team”: name, role, photo, biography paragraphs and bullet points, Facebook / X / LinkedIn profiles (https only), show/hide, order, add, delete. Also the About page counters (icon, number, text, show/hide, order, add, delete) |
 | Vineyard Insights | `/admin/insights`, `/admin/insights/<id>` | Articles: title, web address, category, teaser, main photo, publication date, and the article itself in the rich text editor; categories (add, rename, delete) |
-| Publications | `/admin/publications`, `/admin/publications/<id>` | Books: titles, web address, author, cover, tagline, quote block, overview, sample pages, formats and prices (KES; empty = “price on request”); catalogue order; add; delete |
+| Publications | `/admin/publications`, `/admin/publications/<id>` | Books: titles, web address, author, cover, tagline, quote block, overview, sample pages, formats and prices (KES; empty = “price on request”); the **Amazon product page** that “Order your copy” and “Checkout” open in a new tab (empty = the site's own order form); catalogue order; add; delete |
 
 All of these use the Stage 4 drafts: save a draft, preview, publish; every published version is kept and can be
 restored. New items start **unpublished**. Articles and books have their own SEO settings (link on the editor).

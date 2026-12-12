@@ -107,6 +107,8 @@ export type BookContent = {
   overview: { heading: string; intro: string[]; topicsLead: string; topics: string[]; outro: string[]; closing: string[] };
   excerpt: string[];
   formats: Record<BookFormat, { available: boolean; price: number | null }>;
+  /** Amazon product page; when set, the order buttons open it (new tab). */
+  amazonUrl: string | null;
 };
 
 export type PublicationsContent = {

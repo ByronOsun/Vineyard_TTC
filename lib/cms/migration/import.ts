@@ -551,12 +551,13 @@ export async function importContent(db: Database, options: { publicDir?: string;
           overview: bookOverview.parse(JSON.parse(JSON.stringify(b.overview))),
           excerpt: [...b.excerpt],
           formats: bookFormats.parse(b.formats),
+          amazonUrl: b.amazonUrl,
         };
         const row = await upsert(
           "books",
           async () => (await tx.select().from(t.books).where(eq(t.books.slug, b.slug)))[0],
           async () => (await tx.insert(t.books).values({ ...values, status: "published", publishedAt: now }).returning())[0],
-          (r) => ({ title: [r.title, values.title], tagline: [r.tagline, values.tagline], overview: [r.overview, values.overview], quote: [r.quote, values.quote], coverId: [r.coverId, values.coverId] }),
+          (r) => ({ title: [r.title, values.title], tagline: [r.tagline, values.tagline], overview: [r.overview, values.overview], quote: [r.quote, values.quote], coverId: [r.coverId, values.coverId], amazonUrl: [r.amazonUrl, values.amazonUrl] }),
           () => values,
         );
         if (values.coverId) usages.push({ mediaId: values.coverId, entityType: "books", entityId: row.id, field: "coverId" });

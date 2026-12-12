@@ -112,7 +112,7 @@ const articleSchema = z.object({
   publishAt: z.iso.datetime({ offset: true }).nullable(),
 });
 
-const bookFields = ["position", "slug", "title", "shortTitle", "author", "coverId", "coverAlt", "tagline", "quote", "overview", "excerpt", "formats"];
+const bookFields = ["position", "slug", "title", "shortTitle", "author", "coverId", "coverAlt", "tagline", "quote", "overview", "excerpt", "formats", "amazonUrl"];
 const bookSchema = z.object({
   position,
   slug,
@@ -126,6 +126,14 @@ const bookSchema = z.object({
   overview: bookOverview,
   excerpt: z.array(text),
   formats: bookFormats,
+  /** The book's Amazon product page (opened by the order buttons); empty keeps the site's own order form. */
+  amazonUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .regex(/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i, "Use a full https:// address")
+    .nullable()
+    .default(null),
 });
 
 /** The web address (slug) must not be used by another item of the same kind. */

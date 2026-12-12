@@ -361,9 +361,12 @@ export const books = pgTable(
     excerpt: jsonb("excerpt").notNull().default([]),
     /** { hardcopy: { available, price }, ebook: { available, price } }, price in KES or null. */
     formats: jsonb("formats").notNull(),
+    /** The book's Amazon product page. When set, "Order your copy" and "Checkout" open it (new tab); when empty,
+     * they keep the site's own order form. HTTPS only. */
+    amazonUrl: text("amazon_url"),
     ...publishable,
   },
-  (t) => [uniqueIndex("books_slug").on(t.slug)],
+  (t) => [uniqueIndex("books_slug").on(t.slug), check("books_amazon_url_https", sql`${t.amazonUrl} is null or ${t.amazonUrl} like 'https://%'`)],
 );
 
 // ---------------------------------------------------------------------------------------------- navigation & settings

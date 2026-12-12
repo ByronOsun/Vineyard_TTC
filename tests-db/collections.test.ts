@@ -209,6 +209,21 @@ describe("Vineyard Insights", () => {
 });
 
 describe("publications", () => {
+  it("imports each book's Amazon address, and an edited one is public only once published", async () => {
+    const { books: source } = await import("@/lib/content/books");
+    const live = async () => Object.fromEntries((await readPublications(db)).books.map((b) => [b.slug, b.amazonUrl]));
+    expect(await live()).toEqual(Object.fromEntries(source.map((b) => [b.slug, b.amazonUrl])));
+    const [b] = await db.select().from(t.books).orderBy(t.books.position).limit(1);
+    expect(await draft("books", b.id, { amazonUrl: "http://insecure.example/dp/1" })).toMatchObject({ status: "error", message: expect.stringMatching(/amazonUrl/) });
+    expect(await draft("books", b.id, { amazonUrl: null })).toMatchObject({ status: "success" });
+    expect((await live())[b.slug]).toBe(b.amazonUrl);
+    await publishIt("books", b.id);
+    expect((await live())[b.slug]).toBeNull();
+    await draft("books", b.id, { amazonUrl: b.amazonUrl });
+    await publishIt("books", b.id);
+    expect((await live())[b.slug]).toBe(b.amazonUrl);
+  });
+
   it("adds a book, sets its prices, publishes it and reorders the catalogue", async () => {
     const id = await newId("books");
     expect(await draft("books", id, { slug: "new-title", title: "A New Title", shortTitle: "New Title", formats: { hardcopy: { available: true, price: 1500 }, ebook: { available: false, price: null } } })).toMatchObject({ status: "success" });

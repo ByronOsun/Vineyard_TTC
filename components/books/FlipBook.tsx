@@ -11,7 +11,7 @@ import s from "./Books.module.css";
 type Block = { kind: "h" | "p" | "lead" | "li" | "closing"; text: string; cont?: boolean };
 type Face = { kind: "cover" } | { kind: "title" } | { kind: "text"; blocks: Block[]; number: number } | { kind: "end" } | { kind: "blank" } | { kind: "back" };
 
-type Props = { book: Pick<Book, "title" | "shortTitle" | "author" | "cover" | "coverAlt" | "tagline" | "overview"> };
+type Props = { book: Pick<Book, "title" | "shortTitle" | "author" | "cover" | "coverAlt" | "tagline" | "overview" | "amazonUrl"> };
 
 const blockClass: Record<Block["kind"], string> = { h: s.fbHeading, p: s.fbP, lead: s.fbLead, li: s.fbLi, closing: s.fbClosing };
 
@@ -211,7 +211,8 @@ export function FlipBook({ book }: Props) {
             <p className={s.fbTitleKicker}>End of overview</p>
             <p className={s.fbTitleMain}>Continue the journey</p>
             <span className={s.fbTitleRule} />
-            <a href="#order" className={s.fbOrderLink}>
+            {/* The book's Amazon page (new tab), or the ORDER NOW band below when the book has none. */}
+            <a href={book.amazonUrl ?? "#order"} {...(book.amazonUrl ? { target: "_blank", rel: "noopener noreferrer" } : {})} className={s.fbOrderLink}>
               Order your copy
             </a>
           </div>

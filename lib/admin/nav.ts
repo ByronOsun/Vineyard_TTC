@@ -18,7 +18,7 @@ export const adminNav: readonly AdminNavItem[] = [
   { label: "Media Library", href: "/admin/media", permission: "media.upload", ready: true, stage: 7 },
   { label: "Navigation", href: "/admin/navigation", permission: "navigation.edit", ready: true, stage: 5 },
   { label: "Contact Information", href: "/admin/contact", permission: "settings.edit", ready: true, stage: 5 },
-  { label: "Contact Enquiries", href: "/admin/enquiries", permission: "enquiries.view", ready: false, stage: 8 },
+  { label: "Contact Enquiries", href: "/admin/enquiries", permission: "enquiries.view", ready: true, stage: 8 },
   { label: "SEO Settings", href: "/admin/seo", permission: "seo.edit", ready: true, stage: 5 },
   { label: "Administrators", href: "/admin/users", permission: "admins.manage", ready: true, stage: 2 },
   { label: "Activity Logs", href: "/admin/activity", permission: "activity.view", ready: true, stage: 2 },

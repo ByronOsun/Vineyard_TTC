@@ -13,7 +13,7 @@ import type { ContactInput } from "./schema";
 
 export const DEFAULT_RECIPIENT = "info@vineyardttc.co.ke";
 
-export type SendResult = { ok: true; id: string } | { ok: false; error: string };
+export type SendResult = { ok: true; id: string } | { ok: false; error: string; notConfigured?: true };
 export type Mailer = (input: ContactInput, idempotencyKey: string) => Promise<SendResult>;
 
 export function mailConfig() {
@@ -44,7 +44,7 @@ export function buildEmail(input: ContactInput) {
 export const resendMailer: Mailer = async (input, idempotencyKey) => {
   const { apiKey, from, to } = mailConfig();
   if (!apiKey || !from) {
-    return { ok: false, error: "Email is not configured (RESEND_API_KEY and RESEND_FROM_EMAIL are required)." };
+    return { ok: false, error: "Email is not configured (RESEND_API_KEY and RESEND_FROM_EMAIL are required).", notConfigured: true };
   }
   const resend = new Resend(apiKey);
   const { subject, text } = buildEmail(input);

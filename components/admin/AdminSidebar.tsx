@@ -47,7 +47,6 @@ export function AdminSidebar({ items }: { items: readonly AdminNavItem[] }) {
             );
           })}
         </ul>
-        <p className="mt-8 px-3 text-[12px] text-slate-400">More sections appear here as they are completed.</p>
       </nav>
     </>
   );

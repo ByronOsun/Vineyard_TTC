@@ -39,7 +39,7 @@ export function buildOrderEmail(input: OrderInput, book?: OrderBook) {
 export const resendOrderMailer: OrderMailer = async (input, idempotencyKey, book) => {
   const { apiKey, from, to } = mailConfig();
   if (!apiKey || !from) {
-    return { ok: false, error: "Email is not configured (RESEND_API_KEY and RESEND_FROM_EMAIL are required)." };
+    return { ok: false, error: "Email is not configured (RESEND_API_KEY and RESEND_FROM_EMAIL are required).", notConfigured: true };
   }
   const resend = new Resend(apiKey);
   const { subject, text } = buildOrderEmail(input, book);

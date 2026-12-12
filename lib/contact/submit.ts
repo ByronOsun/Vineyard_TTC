@@ -1,9 +1,10 @@
 import "server-only";
 import { contactForm } from "@/lib/content/contact";
 import { HONEYPOT_FIELD, type ContactFormState, type ContactFormValues } from "./form-state";
+import type { InboxStore } from "@/lib/inbox/store";
 import type { Mailer } from "./mailer";
 import type { RateLimiter } from "./rate-limit";
-import { contactFields, contactSchema, type ContactField } from "./schema";
+import { contactFields, contactSchema, type ContactField, type ContactInput } from "./schema";
 import { isHoneypotFilled, verifyFormToken } from "./spam";
 
 export type { ContactFormState, ContactFormValues } from "./form-state";
@@ -20,6 +21,8 @@ export type SubmitDeps = {
   clientKey: string;
   now?: number;
   log?: (msg: string) => void;
+  /** The CMS inbox. When given, the message is saved first and the email's delivery is recorded separately. */
+  store?: InboxStore<ContactInput>;
 };
 
 function valuesOf(form: FormData): ContactFormValues {
@@ -81,9 +84,27 @@ export async function submitContact(form: FormData, deps: SubmitDeps): Promise<C
     return { status: "error", message: m.rateLimited, values };
   }
 
-  // 6. Send. Success is only reported when the provider accepted the message.
+  // 6. Save to the CMS inbox. If the database is unavailable, the email alone carries the message (as before).
+  let saved: { id: string; duplicate: boolean } | null = null;
+  if (deps.store) {
+    try {
+      saved = await deps.store.save(parsed.data, { key, clientKey: deps.clientKey });
+    } catch (e) {
+      log(`not saved to the inbox, relying on email: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  if (saved?.duplicate) {
+    delivered.set(key, now);
+    return { status: "success", message: m.success };
+  }
+
+  // 7. Send the email. Success is reported when the message is safely kept: saved in the inbox, or accepted by the
+  // email provider. Its delivery is recorded on the saved message either way.
   const result = await deps.mailer(parsed.data, key);
-  if (!result.ok) {
+  if (saved) {
+    await deps.store!.recordDelivery(saved.id, result).catch((e) => log(`delivery status not recorded: ${e instanceof Error ? e.message : String(e)}`));
+    if (!result.ok) log(`email not sent (message ${saved.id} is in the inbox): ${result.error}`);
+  } else if (!result.ok) {
     log(`send failed: ${result.error}`);
     return { status: "error", message: m.failure, values };
   }

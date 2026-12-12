@@ -180,3 +180,32 @@ from the text.
   4. the image's page shows "Used in 1 place: Team member …" and offers no Delete;
   5. Replace with a PNG: visitors see the new image at once, and the old file is removed (no version refers to its
      address).
+
+## Stage 8 — Inbox and dashboard
+
+- Migration `0003_inbox_submission_keys` applied to the local database (and to the test database by the test setup).
+- 12 database tests (`tests-db/inbox.test.ts`), with Resend mocked (never called for real):
+  - **Contact:** a valid message is saved with its sent status and message id, its text kept exactly (a `<script>`
+    is stored as text) and the IP only as a hash; when the email fails or is not configured, the visitor still sees
+    success and the message is saved with that status and reason; a repeated submission from a second server
+    instance (fresh module, same database) is stored and emailed once; with the database unavailable the form falls
+    back to email alone (success if sent, failure if not); honeypot and invalid submissions store nothing.
+  - **Orders:** saved with the book's id and title; an ebook is one copy and keeps no address; a hard-copy order is
+    kept when its email fails.
+  - **Inbox actions:** read (quietly on opening, not logged), unread, archive (two at once), restore, logged without
+    personal details; resend refused while email is not configured, recorded as failed with the reason, then sent
+    (message id stored), never sent twice; an order's resend carries the customer as Reply-To and the delivery
+    address; the API key is never stored; permanent delete; malformed ids, unknown boxes and requests without a
+    session are refused.
+  - **Dashboard:** every figure equals a direct count; the latest messages are newest first and include orders.
+- Totals: 207 unit tests and 119 database tests pass; lint and type checks are clean; the production build succeeds.
+- Browser, production build (`next start`, no Resend keys, a throwaway form secret), temporary local administrator;
+  the local database was snapshotted before and restored afterwards:
+  1. a visitor sends the contact form and sees "Thank you for your email."; another orders a hard copy at checkout;
+     the server log notes the emails were not sent and the submissions are in the inbox;
+  2. the dashboard shows 1 unread message, 1 unread order and 2 emails not sent, and lists both;
+  3. the inbox lists the message with "Email not configured"; its page shows the text as typed (an HTML tag is shown
+     as text, not rendered), a Reply link addressed to the sender, and "Send the email again" explains that email is
+     not configured;
+  4. opening it marked it read; archiving moved it to Archived; the order page shows the book, format, quantity,
+     price on request, phone, delivery address and email status.

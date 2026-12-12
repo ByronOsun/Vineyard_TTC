@@ -79,8 +79,8 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 
 | Table | Purpose |
 |---|---|
-| `contact_enquiries` | Contact-form messages. `status` (unread/read/archived) and `email_status` (pending/sent/failed/not_configured, with the provider error) are separate, so a stored enquiry never implies the email was delivered |
-| `book_orders` | Checkout orders: book (FK, set null) plus a title snapshot, format, quantity (`CHECK 1–50`), customer details, the same two statuses |
+| `contact_enquiries` | Contact-form messages. `status` (unread/read/archived) and `email_status` (pending/sent/failed/not_configured, with the provider error) are separate, so a stored enquiry never implies the email was delivered. `submission_key` (unique): the form's one-time key, so a repeated submission is stored once. `ip_hash`: keyed hash, never the IP |
+| `book_orders` | Checkout orders: book (FK, set null) plus a title snapshot, format, quantity (`CHECK 1–50`), customer details, the same two statuses and the same unique `submission_key` |
 
 ### History
 
@@ -96,6 +96,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 | [`drizzle/0000_initial_cms_schema.sql`](../drizzle/0000_initial_cms_schema.sql) | All 22 tables, 9 enums, indexes, checks and foreign keys |
 | [`drizzle/0001_admin_must_change_password.sql`](../drizzle/0001_admin_must_change_password.sql) | `admin_users.must_change_password` (Stage 2) |
 | [`drizzle/0002_single_admin_role.sql`](../drizzle/0002_single_admin_role.sql) | One role: existing accounts become `admin`, then `admin_role` is recreated with that single value |
+| [`drizzle/0003_inbox_submission_keys.sql`](../drizzle/0003_inbox_submission_keys.sql) | Adds the nullable `submission_key` column and a unique index to `contact_enquiries` and `book_orders` (additive; no existing data changes) |
 
 To change the schema: edit `lib/db/schema.ts`, run `npm run db:generate -- --name <change>`, review the SQL, commit it,
 and apply it locally with `npm run db:migrate`. Production follows the procedure in [cms-deployment.md](cms-deployment.md).

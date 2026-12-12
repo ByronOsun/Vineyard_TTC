@@ -242,3 +242,46 @@ image picker in the editors ("Upload a new image"); the new image is selected at
 - Restoring an old version that used an image which has since been **deleted** cannot be published (the image no
   longer exists); choose another image in it first.
 - No cropping or resizing in the CMS (Next.js serves suitably sized versions automatically).
+
+## Inbox and dashboard (Stage 8)
+
+### Messages and orders are saved first
+
+The contact form and the book checkout now **save every submission in the database before sending its email**
+(`lib/inbox/store.ts`). The email's delivery is recorded separately on the saved message:
+
+| Email status | Meaning |
+|---|---|
+| Email sent | Resend accepted it (its message id is kept) |
+| Email failed | Resend refused it or could not be reached (the reason is kept, shortened) |
+| Email not configured | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` are not set on the server |
+
+The visitor sees "Thank you" once the submission is safely kept: saved, or (if the database is unavailable) accepted by
+the email provider. Only when both fail does the visitor see the failure message. A repeated submission (double click,
+resubmit, another server instance) is stored and emailed once: the form's one-time key is unique in the database.
+All earlier protections are unchanged (honeypot, signed form token, rate limit, validation). IP addresses are kept only
+as keyed hashes. Spam caught by the honeypot and invalid submissions are not stored.
+
+### Contact Enquiries (`/admin/enquiries`)
+
+- Two inboxes, **Contact messages** and **Book orders**, each with **Inbox / Unread / Email not sent / Archived**
+  views, unread counts, 50 per page, newest first.
+- Select several to **mark read / unread, archive, restore or delete** (delete is permanent, after confirmation).
+- A message's page shows everything the visitor sent, **as plain text** (never as HTML), the email status (and the
+  reason when it failed), **Reply by email** (opens the administrator's email program, addressed to the sender), and
+  **Send the email again** when it was not sent. Opening an unread message marks it read.
+- An order's page also links to the book and shows its current listed price (no payment is taken online).
+- Deliberate changes are in the activity log, without the sender's personal details.
+- The Resend API key is never shown: the inbox shows only whether email is configured and what happened.
+
+### Dashboard
+
+Figures counted from the database, each linking to where it is managed: unread messages, unread book orders, emails
+not sent, unpublished changes (highlighted when not zero), published pages, live and scheduled articles, books on
+sale, services, team members shown, images. Below: the five latest messages and orders, and recent activity.
+
+### Limitations
+
+- No automatic deletion after a retention period yet: old messages are archived or deleted by hand.
+- Replies are written in the administrator's own email program (the CMS does not send replies).
+- Submissions made before Stage 8 were emailed only; they are not in the inbox.

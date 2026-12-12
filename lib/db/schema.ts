@@ -400,6 +400,8 @@ export const contactEnquiries = pgTable(
     subject: text("subject").notNull(),
     message: text("message").notNull(),
     consent: boolean("consent").notNull(),
+    /** The form's one-time key: a repeated submission (double click, retry) is stored once. */
+    submissionKey: uuid("submission_key"),
     status: inboxStatus("status").notNull().default("unread"),
     emailStatus: deliveryStatus("email_status").notNull().default("pending"),
     emailError: text("email_error"),
@@ -410,7 +412,7 @@ export const contactEnquiries = pgTable(
     readAt: timestamp("read_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (t) => [index("contact_enquiries_status_created").on(t.status, t.createdAt)],
+  (t) => [index("contact_enquiries_status_created").on(t.status, t.createdAt), uniqueIndex("contact_enquiries_submission_key").on(t.submissionKey)],
 );
 
 export const bookOrders = pgTable(
@@ -427,6 +429,8 @@ export const bookOrders = pgTable(
     phone: text("phone").notNull(),
     address: text("address").notNull().default(""),
     notes: text("notes").notNull().default(""),
+    /** The form's one-time key: a repeated submission (double click, retry) is stored once. */
+    submissionKey: uuid("submission_key"),
     status: inboxStatus("status").notNull().default("unread"),
     emailStatus: deliveryStatus("email_status").notNull().default("pending"),
     emailError: text("email_error"),
@@ -436,7 +440,7 @@ export const bookOrders = pgTable(
     readAt: timestamp("read_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (t) => [index("book_orders_status_created").on(t.status, t.createdAt), check("book_orders_quantity", sql`${t.quantity} between 1 and 50`)],
+  (t) => [index("book_orders_status_created").on(t.status, t.createdAt), uniqueIndex("book_orders_submission_key").on(t.submissionKey), check("book_orders_quantity", sql`${t.quantity} between 1 and 50`)],
 );
 
 // ---------------------------------------------------------------------------------------------- history

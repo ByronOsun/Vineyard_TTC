@@ -28,7 +28,7 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | 5. Site-wide editors | Settings, contact, navigation, SEO, pages and sections, home slides | Done |
 | 6. Content collections | Services, team and counters, Insights (rich text editor, categories, scheduling), publications | Done |
 | 7. Media library | Uploads (local / Vercel Blob), Sharp validation and cleaning, replacement, where-used and deletion protection | Done |
-| 8. Inbox and dashboard | Enquiries, book orders, dashboard figures | Pending |
+| 8. Inbox and dashboard | Contact messages and book orders saved before their emails, separate delivery status and resend, inbox, dashboard figures | Done |
 | 9. Final testing and documentation | Security tests, documentation, full verification | Pending |
 
 ## Code layout (so far)
@@ -65,6 +65,8 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `lib/media/` | Upload checks and cleaning (`process.ts`, Sharp), storage adapters (`storage.ts`: local / Vercel Blob), where-used (`references.ts`), Server Actions (`actions.ts`) |
 | `app/media/[...path]/route.ts` | Serves locally stored uploads (development storage only) |
 | `components/admin/MediaForms.tsx`, `components/admin/MediaGrid.tsx` | Upload, details, replace and delete forms; the library grid |
+| `lib/inbox/` | Saving messages and orders and recording email delivery (`store.ts`), inbox queries, Server Actions (read / archive / delete / resend) |
+| `components/admin/InboxList.tsx`, `components/admin/MessageActions.tsx`, `components/admin/InboxBits.tsx` | Inbox list with bulk actions, message controls, email status badge |
 | `components/admin/CollectionList.tsx`, `components/admin/CategoryManager.tsx` | Lists of items edited in place (services, team, counters); Insights categories |
 
 ## Added packages

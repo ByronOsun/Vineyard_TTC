@@ -12,10 +12,16 @@ The contact page at `/contact` reproduces the original Joomla form: Name, Email,
 | --- | --- | --- |
 | 1 | `components/forms/ContactForm.tsx` | In the browser, the form checks for empty fields and a malformed email address and shows the original Joomla messages. This is a convenience only. |
 | 2 | `lib/contact/actions.ts` | The Server Action takes the client IP from `x-forwarded-for` or `x-real-ip` and calls `submitContact`. |
-| 3 | `lib/contact/submit.ts` | Runs the checks in order: honeypot, field validation, form token, idempotency key, rate limit, then send. |
+| 3 | `lib/contact/submit.ts` | Runs the checks in order: honeypot, field validation, form token, idempotency key, rate limit, then saves the message to the CMS inbox and sends the email (CMS Stage 8). |
 | 4 | `lib/contact/mailer.ts` | Sends one plain-text email through Resend. `replyTo` is set to the visitor's address, so the office can answer with "Reply". |
 
-**Success is reported only when Resend accepts the message**, meaning the API returned an id. A missing configuration, a provider error or a network error all show the failure message: "Your message could not be sent. Please try again later, or email us directly at info@vineyardttc.co.ke." The visitor's text is kept in the form so they can retry.
+**Success is reported only when the message is safely kept** (changed in CMS Stage 8, see
+[cms-content-management.md](cms-content-management.md#inbox-and-dashboard-stage-8)): either it was saved in the CMS inbox
+(`contact_enquiries`), or, if the database is unavailable, Resend accepted the email. The email's delivery is recorded
+on the saved message separately (sent / failed / not configured), and an administrator can send it again from the
+inbox. When neither works (no database and the email fails), the failure message is shown: "Your message could not be
+sent. Please try again later, or email us directly at info@vineyardttc.co.ke." The visitor's text is kept in the form
+so they can retry.
 
 ### Validation (server-side, always)
 
@@ -159,8 +165,10 @@ Reviewed in code and retested in Chrome, Edge and Firefox against the production
 | Client bundle | Build inspection and unit test | The browser receives only the field names and validation rules. Spam-check, token and mailer code are `server-only` (before Stage 6 a crypto polyfill was shipped by mistake; fixed) |
 | CSP compatibility | DevTools issues on `/contact` | Zod's `new Function` probe violated the new CSP; it now runs with `jitless: true` (fixed in Stage 6) |
 
-**Success is only possible after the provider accepts the message.** `submitContact` returns `success` in exactly two cases:
-1. the mailer returned `{ ok: true, id }`;
-2. the idempotency key belongs to a message that was **previously** delivered that way.
+**Success is only possible once the message is safely kept** (since CMS Stage 8). `submitContact` returns `success` when:
+1. the message was saved in the CMS inbox (whatever happened to the email; its delivery is recorded on the message);
+2. the inbox was unavailable and the mailer returned `{ ok: true, id }`;
+3. the idempotency key belongs to a message already saved or delivered (it is stored once and emailed once, also
+   across server instances: the key is unique in the database).
 
-The honeypot also answers with the success text, but only to bots, and sends nothing. There is no code path that reports success for a real submission without a provider id.
+The honeypot also answers with the success text, but only to bots, and stores and sends nothing.

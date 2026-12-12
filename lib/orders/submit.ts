@@ -3,8 +3,9 @@ import { HONEYPOT_FIELD } from "@/lib/contact/form-state";
 import type { RateLimiter } from "@/lib/contact/rate-limit";
 import { isHoneypotFilled, verifyFormToken } from "@/lib/contact/spam";
 import { orderFields, orderMessages as m, type OrderField, type OrderFormState, type OrderFormValues } from "./form-state";
+import type { InboxStore } from "@/lib/inbox/store";
 import type { OrderMailer } from "./mailer";
-import { findBuiltInBook, orderSchemaFor, type FindBook } from "./schema";
+import { findBuiltInBook, orderSchemaFor, type FindBook, type OrderInput } from "./schema";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -20,6 +21,8 @@ export type OrderDeps = {
   log?: (msg: string) => void;
   /** Published books (the checkout passes the CMS catalogue); defaults to the built-in catalogue. */
   findBook?: FindBook;
+  /** The CMS inbox. When given, the order is saved first and the email's delivery is recorded separately. */
+  store?: InboxStore<OrderInput>;
 };
 
 function valuesOf(form: FormData): OrderFormValues {
@@ -33,7 +36,7 @@ function valuesOf(form: FormData): OrderFormValues {
 
 /**
  * Book order: the same protections as the contact form (honeypot, signed form token, idempotency key,
- * rate limit per client), then the order email. Success is only reported when the email was accepted.
+ * rate limit per client); then the order is saved to the CMS inbox and emailed.
  */
 export async function submitOrder(form: FormData, deps: OrderDeps): Promise<OrderFormState> {
   const now = deps.now ?? Date.now();
@@ -84,8 +87,27 @@ export async function submitOrder(form: FormData, deps: OrderDeps): Promise<Orde
     return { status: "error", message: m.rateLimited, values };
   }
 
-  const result = await deps.mailer(parsed.data, key, findBook(parsed.data.slug));
-  if (!result.ok) {
+  // Save to the CMS inbox first (if the database is unavailable, the email alone carries the order, as before).
+  const book = findBook(parsed.data.slug);
+  let saved: { id: string; duplicate: boolean } | null = null;
+  if (deps.store) {
+    try {
+      saved = await deps.store.save(parsed.data, { key, clientKey: deps.clientKey, bookTitle: book?.title });
+    } catch (e) {
+      log(`not saved to the inbox, relying on email: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  if (saved?.duplicate) {
+    delivered.set(key, now);
+    return { status: "success", message: m.success };
+  }
+
+  // Success when the order is safely kept (saved, or accepted by the email provider); delivery recorded either way.
+  const result = await deps.mailer(parsed.data, key, book);
+  if (saved) {
+    await deps.store!.recordDelivery(saved.id, result).catch((e) => log(`delivery status not recorded: ${e instanceof Error ? e.message : String(e)}`));
+    if (!result.ok) log(`email not sent (order ${saved.id} is in the inbox): ${result.error}`);
+  } else if (!result.ok) {
     log(`send failed: ${result.error}`);
     return { status: "error", message: m.failure, values };
   }

@@ -1,5 +1,7 @@
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
+import { Suspense } from "react";
+import { PreviewBanner } from "@/components/cms/PreviewBanner";
 import { getNavigation, getSiteSettings } from "@/lib/cms/content";
 
 /**
@@ -16,6 +18,9 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
         {children}
       </main>
       <Footer settings={settings} items={navigation.footer} />
+      <Suspense fallback={null}>
+        <PreviewBanner />
+      </Suspense>
     </>
   );
 }

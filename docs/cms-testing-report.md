@@ -60,3 +60,26 @@ Results recorded as each stage is completed. Everything was run locally (Docker 
 - **Database unavailable:** with `DATABASE_URL` pointing at a database that does not exist, the build succeeds
   (21 `[cms]` fallback messages in the server log) and every public page returns 200 with its full content; an
   unknown book still returns 404; no database error text appears in any page.
+
+## Stage 4 — Publishing and previews
+
+- 18 database tests (`tests-db/publishing.test.ts`): a draft leaves the live site unchanged and shows in preview;
+  saving again replaces the draft; invalid content is refused (and a section draft is checked against its own
+  section type); unpublished changes are listed; publishing applies the draft, records versions (published /
+  superseded) and returns the tags to refresh; restoring an old version and publishing puts it back; discarding keeps
+  the published version; publishing moves image usage; team links and settings work through drafts; a hidden section
+  disappears in preview only; unpublish keeps an article in preview, archive hides it, re-publishing keeps the
+  original date; pages cannot be unpublished; every operation is logged; the Server Actions refuse requests without a
+  session and unknown content types, and refresh exactly the affected cache tags.
+- Browser, production build (`next start`):
+  1. a visitor sees the published value (30); `/api/preview` without a session answers 401;
+  2. the saved draft is listed under Unpublished changes;
+  3. the administrator in preview sees the draft (31) with the preview banner,
+  4. while a separate visitor still sees 30;
+  5. Exit preview returns to 30, banner gone;
+  6. Publish in the admin: the visitor sees 31 at once (first request after publishing: cache MISS with the new value;
+     following requests: HIT with the new value), without a rebuild or deployment;
+  7. restoring version 1 and publishing returns the site to 30.
+  A stale reading in an early run of step 7 was a test-script timing issue (it waited on a success message left over
+  from the previous publish); it led to a fix: action messages now disappear after a few seconds.
+

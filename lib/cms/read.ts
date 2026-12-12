@@ -5,9 +5,10 @@
  * No Next.js APIs here, so the mapping can be tested directly against the database (tests-db). Caching, tags and
  * the fallback live in lib/cms/content.ts.
  */
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Rich } from "@/lib/content/types";
 import type { Database } from "@/lib/db/client";
+import { entities, type EntityDef, type EntityType } from "./entities";
 import * as t from "@/lib/db/schema";
 import { formatPublished } from "./fallback";
 import { parseSection, settingSchemas, type SectionData, type SectionType } from "./schemas";
@@ -43,19 +44,42 @@ function imageOf(media: Map<string, SiteImage>, id: string | null | undefined, w
   return { ...image };
 }
 
+// ------------------------------------------------------------------------------------------ preview support
+
+/** `preview`: also show unpublished (not archived) content and saved drafts (Draft Mode, administrators only). */
+export type ReadOptions = { preview?: boolean };
+
+type Rowish = Record<string, unknown> & { status?: string; draftRevisionId?: string | null; position?: number };
+
+/** In preview, lays each row's saved draft over its live values. */
+async function mergeDrafts<R extends Rowish>(db: Database, type: EntityType, rows: R[], opts: ReadOptions): Promise<(R & { __draft?: Record<string, unknown> })[]> {
+  if (!opts.preview) return rows;
+  const ids = rows.map((r) => r.draftRevisionId).filter((v): v is string => Boolean(v));
+  if (!ids.length) return rows;
+  const revs = await db.select().from(t.contentRevisions).where(inArray(t.contentRevisions.id, ids));
+  const def = entities[type] as EntityDef;
+  return rows.map((r) => {
+    const rev = revs.find((x) => x.id === r.draftRevisionId);
+    if (!rev) return r;
+    const data = rev.data as Record<string, unknown>;
+    return { ...r, ...(def.toColumns ? def.toColumns(data) : data), __draft: data } as R & { __draft?: Record<string, unknown> };
+  });
+}
+
+/** Rows to show: published (or, in preview, anything not archived), passing the visibility flags, by position. */
+function shown<R extends Rowish>(rows: R[], opts: ReadOptions, flags: ("visible" | "enabled")[] = []): R[] {
+  return rows
+    .filter((r) => (opts.preview ? r.status !== "archived" : r.status === "published"))
+    .filter((r) => flags.every((f) => r[f] !== false))
+    .sort((a, b) => (Number(a.position ?? 0) - Number(b.position ?? 0)));
+}
+
 // ------------------------------------------------------------------------------------------ pages and sections
 
-async function pageWithSections(db: Database, key: string) {
-  const [page] = await db
-    .select()
-    .from(t.pages)
-    .where(and(eq(t.pages.key, key), eq(t.pages.status, "published")));
+async function pageWithSections(db: Database, key: string, opts: ReadOptions) {
+  const [page] = shown(await mergeDrafts(db, "pages", await db.select().from(t.pages).where(eq(t.pages.key, key)), opts), opts);
   if (!page) throw new MissingContentError(`Page "${key}" is not published`);
-  const rows = await db
-    .select()
-    .from(t.pageSections)
-    .where(and(eq(t.pageSections.pageId, page.id), eq(t.pageSections.status, "published")))
-    .orderBy(asc(t.pageSections.position));
+  const rows = shown(await mergeDrafts(db, "page_sections", await db.select().from(t.pageSections).where(eq(t.pageSections.pageId, page.id)), opts), opts);
   const sections = new Map(rows.map((s) => [s.key, s]));
   /** The validated data of a visible section, or null when it is hidden or missing. */
   function section<T extends SectionType>(sectionKey: string, type: T): SectionData<T> | null {
@@ -75,8 +99,8 @@ async function pageWithSections(db: Database, key: string) {
 
 // ------------------------------------------------------------------------------------------ site-wide
 
-export async function readSettings(db: Database): Promise<SiteSettings> {
-  const rows = await db.select().from(t.siteSettings);
+export async function readSettings(db: Database, opts: ReadOptions = {}): Promise<SiteSettings> {
+  const rows = await mergeDrafts(db, "site_settings", await db.select().from(t.siteSettings), opts);
   const value = (key: keyof typeof settingSchemas) => {
     const row = rows.find((r) => r.key === key);
     if (!row) throw new MissingContentError(`Setting "${key}" is missing`);
@@ -94,12 +118,8 @@ export async function readSettings(db: Database): Promise<SiteSettings> {
   return { organisation, contact, social, footer, logo: imageOf(media, logoUsage?.mediaId, "the site logo") };
 }
 
-export async function readNavigation(db: Database): Promise<Navigation> {
-  const rows = await db
-    .select()
-    .from(t.navigationItems)
-    .where(and(eq(t.navigationItems.status, "published"), eq(t.navigationItems.enabled, true)))
-    .orderBy(asc(t.navigationItems.position));
+export async function readNavigation(db: Database, opts: ReadOptions = {}): Promise<Navigation> {
+  const rows = shown(await mergeDrafts(db, "navigation_items", await db.select().from(t.navigationItems), opts), opts, ["enabled"]);
   const build = (menu: "main" | "footer" | "landing"): NavItem[] =>
     rows
       .filter((r) => r.menu === menu && !r.parentId)
@@ -112,14 +132,10 @@ export async function readNavigation(db: Database): Promise<Navigation> {
 
 // ------------------------------------------------------------------------------------------ pages
 
-export async function readHome(db: Database): Promise<HomeContent> {
-  const { page, required } = await pageWithSections(db, "home");
+export async function readHome(db: Database, opts: ReadOptions = {}): Promise<HomeContent> {
+  const { page, required } = await pageWithSections(db, "home", opts);
   const media = await readMedia(db);
-  const slides = await db
-    .select()
-    .from(t.homepageSlides)
-    .where(and(eq(t.homepageSlides.status, "published"), eq(t.homepageSlides.enabled, true)))
-    .orderBy(asc(t.homepageSlides.position));
+  const slides = shown(await mergeDrafts(db, "homepage_slides", await db.select().from(t.homepageSlides), opts), opts, ["enabled"]);
   if (!slides.length) throw new MissingContentError("The home screen has no published slides");
   return {
     title: page.title,
@@ -130,8 +146,8 @@ export async function readHome(db: Database): Promise<HomeContent> {
   };
 }
 
-export async function readAbout(db: Database): Promise<AboutContent> {
-  const { page, section } = await pageWithSections(db, "about");
+export async function readAbout(db: Database, opts: ReadOptions = {}): Promise<AboutContent> {
+  const { page, section } = await pageWithSections(db, "about", opts);
   const media = await readMedia(db);
   const im = (id: string, where: string) => imageOf(media, id, where);
 
@@ -140,20 +156,8 @@ export async function readAbout(db: Database): Promise<AboutContent> {
   const team = section("team", "team");
   const clients = section("clients", "clients");
 
-  const counterRows = counters
-    ? await db
-        .select()
-        .from(t.counters)
-        .where(and(eq(t.counters.status, "published"), eq(t.counters.visible, true)))
-        .orderBy(asc(t.counters.position))
-    : [];
-  const memberRows = team
-    ? await db
-        .select()
-        .from(t.teamMembers)
-        .where(and(eq(t.teamMembers.status, "published"), eq(t.teamMembers.visible, true)))
-        .orderBy(asc(t.teamMembers.position))
-    : [];
+  const counterRows = counters ? shown(await mergeDrafts(db, "counters", await db.select().from(t.counters), opts), opts, ["visible"]) : [];
+  const memberRows = team ? shown(await mergeDrafts(db, "team_members", await db.select().from(t.teamMembers), opts), opts, ["visible"]) : [];
   const links = memberRows.length
     ? await db
         .select()
@@ -179,7 +183,9 @@ export async function readAbout(db: Database): Promise<AboutContent> {
           ...team,
           members: memberRows.map((m) => {
             const social: { facebook?: string; twitter?: string; linkedin?: string } = {};
-            for (const l of links.filter((l) => l.memberId === m.id)) {
+            // In preview, a draft's own list of links replaces the live links.
+            const draftLinks = (m.__draft?.links as { network: string; url: string; enabled: boolean }[] | undefined)?.filter((l) => l.enabled);
+            for (const l of draftLinks ?? links.filter((l) => l.memberId === m.id)) {
               const key = socialKey[l.network as keyof typeof socialKey];
               if (key) social[key] = l.url;
             }
@@ -197,8 +203,8 @@ export async function readAbout(db: Database): Promise<AboutContent> {
   };
 }
 
-export async function readServices(db: Database): Promise<ServicesContent> {
-  const { page, section } = await pageWithSections(db, "services");
+export async function readServices(db: Database, opts: ReadOptions = {}): Promise<ServicesContent> {
+  const { page, section } = await pageWithSections(db, "services", opts);
   const media = await readMedia(db);
   const im = (id: string, where: string) => imageOf(media, id, where);
   const hero = section("hero", "services-hero");
@@ -208,9 +214,7 @@ export async function readServices(db: Database): Promise<ServicesContent> {
   const who = section("who-we-are", "who-we-are");
   const cards = section("offer-cards", "offer-cards");
   const book = section("book-session", "book-session");
-  const serviceRows = offer
-    ? await db.select().from(t.services).where(eq(t.services.status, "published")).orderBy(asc(t.services.position))
-    : [];
+  const serviceRows = offer ? shown(await mergeDrafts(db, "services", await db.select().from(t.services), opts), opts) : [];
   return {
     title: page.title,
     hero: hero ? { image: im(hero.imageId, "the services hero"), heading: hero.heading } : null,
@@ -233,14 +237,13 @@ export async function readServices(db: Database): Promise<ServicesContent> {
   };
 }
 
-export async function readArticles(db: Database): Promise<ArticleContent[]> {
+export async function readArticles(db: Database, opts: ReadOptions = {}): Promise<ArticleContent[]> {
   const media = await readMedia(db);
-  const rows = await db
-    .select({ a: t.articles, category: t.articleCategories.name })
-    .from(t.articles)
-    .leftJoin(t.articleCategories, eq(t.articles.categoryId, t.articleCategories.id))
-    .where(eq(t.articles.status, "published"))
-    .orderBy(desc(t.articles.publishedAt));
+  const categories = new Map((await db.select().from(t.articleCategories)).map((c) => [c.id, c.name]));
+  // In preview, an article that was never published shows today's date.
+  const rows = shown(await mergeDrafts(db, "articles", await db.select().from(t.articles), opts), opts)
+    .map((a) => ({ a: { ...a, publishedAt: a.publishedAt ?? (opts.preview ? new Date() : null) }, category: a.categoryId ? (categories.get(a.categoryId) ?? null) : null }))
+    .sort((x, y) => (y.a.publishedAt?.getTime() ?? 0) - (x.a.publishedAt?.getTime() ?? 0));
   return rows
     .filter(({ a }) => a.publishedAt)
     .map(({ a, category }) => ({
@@ -257,16 +260,16 @@ export async function readArticles(db: Database): Promise<ArticleContent[]> {
     }));
 }
 
-export async function readInsights(db: Database): Promise<InsightsContent> {
-  const { required } = await pageWithSections(db, "vineyard-insights");
+export async function readInsights(db: Database, opts: ReadOptions = {}): Promise<InsightsContent> {
+  const { required } = await pageWithSections(db, "vineyard-insights", opts);
   const listing = required("listing", "insights-listing");
-  return { title: listing.title, readMore: listing.readMore, articles: await readArticles(db) };
+  return { title: listing.title, readMore: listing.readMore, articles: await readArticles(db, opts) };
 }
 
-export async function readPublications(db: Database): Promise<PublicationsContent> {
-  const { required } = await pageWithSections(db, "publications");
+export async function readPublications(db: Database, opts: ReadOptions = {}): Promise<PublicationsContent> {
+  const { required } = await pageWithSections(db, "publications", opts);
   const media = await readMedia(db);
-  const rows = await db.select().from(t.books).where(eq(t.books.status, "published")).orderBy(asc(t.books.position));
+  const rows = shown(await mergeDrafts(db, "books", await db.select().from(t.books), opts), opts);
   return {
     intro: required("intro", "publications-intro"),
     books: rows.map(
@@ -287,8 +290,8 @@ export async function readPublications(db: Database): Promise<PublicationsConten
   };
 }
 
-export async function readContact(db: Database): Promise<ContactContent> {
-  const { required } = await pageWithSections(db, "contact");
+export async function readContact(db: Database, opts: ReadOptions = {}): Promise<ContactContent> {
+  const { required } = await pageWithSections(db, "contact", opts);
   return { page: required("page", "contact-page") as ContactContent["page"], form: required("form", "contact-form") as ContactContent["form"] };
 }
 

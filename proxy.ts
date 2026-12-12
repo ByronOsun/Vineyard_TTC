@@ -26,15 +26,19 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Administrators previewing (Draft Mode) may open unpublished articles and books; the page itself still answers
+  // "not found" for slugs that do not exist at all.
+  const previewing = request.cookies.has("__prerender_bypass");
+
   const article = /^\/vineyard-insights\/([^/]+)\/?$/.exec(pathname);
   if (article) {
-    if ((await publishedSlugs()).articles.has(safeDecode(article[1]) ?? "")) return NextResponse.next();
+    if (previewing || (await publishedSlugs()).articles.has(safeDecode(article[1]) ?? "")) return NextResponse.next();
     return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
   }
 
   const book = /^\/publications\/([^/]+)\/?$/.exec(pathname);
   if (book) {
-    if ((await publishedSlugs()).books.has(safeDecode(book[1]) ?? "")) return NextResponse.next();
+    if (previewing || (await publishedSlugs()).books.has(safeDecode(book[1]) ?? "")) return NextResponse.next();
     return NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url));
   }
 

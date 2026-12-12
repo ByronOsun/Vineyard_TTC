@@ -1,35 +1,20 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, draftMode } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { logActivity } from "@/lib/cms/activity";
 import { getDatabase } from "@/lib/db";
 import { safeAdminPath, SESSION_COOKIE, sessionCookieOptions } from "./cookie";
+import { authorise } from "./authorise";
 import { getSession, requestMeta } from "./dal";
 import type { FormState } from "./form-state";
-import { can, type Permission } from "./permissions";
-import { AdminError, authenticate, changeOwnPassword, createAdmin, createSession, resetAdminPassword, revokeSession, updateAdmin, type ValidSession } from "./service";
+import { AdminError, authenticate, changeOwnPassword, createAdmin, createSession, resetAdminPassword, revokeSession, updateAdmin } from "./service";
 
 z.config({ jitless: true });
 
 const GENERIC_LOGIN_ERROR = "The email address or password is not correct.";
 const RATE_LIMIT_ERROR = "Too many sign-in attempts. Please wait 15 minutes and try again.";
-
-/**
- * Every action checks the session and the permission itself (never trusting the page that rendered the form).
- * Denied attempts are logged.
- */
-async function authorise(permission: Permission): Promise<{ ok: true; session: ValidSession } | { ok: false; state: FormState }> {
-  const session = await getSession();
-  if (!session) return { ok: false, state: { status: "error", message: "Your session has ended. Please sign in again." } };
-  if (session.admin.mustChangePassword || !can(session.admin.role, permission)) {
-    const { ipHash } = await requestMeta();
-    await logActivity(getDatabase(), { actorId: session.admin.id, action: "access.denied", summary: `Denied: ${permission}`, ipHash });
-    return { ok: false, state: { status: "error", message: "You do not have permission to do this." } };
-  }
-  return { ok: true, session };
-}
 
 const failure = (e: unknown): FormState => {
   if (e instanceof AdminError) return { status: "error", message: e.message };
@@ -73,6 +58,8 @@ export async function logoutAction(): Promise<void> {
   }
   // Expire the cookie with the same attributes it was set with (a __Host- cookie can only be replaced by a Secure one).
   jar.set(SESSION_COOKIE, "", { ...sessionCookieOptions(new Date(0)), maxAge: 0 });
+  // Signing out also ends any preview, so drafts are never left visible in this browser.
+  (await draftMode()).disable();
   redirect("/admin/login");
 }
 

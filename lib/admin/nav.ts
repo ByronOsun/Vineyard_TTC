@@ -8,6 +8,7 @@ export type AdminNavItem = { label: string; href: string; permission: Permission
 
 export const adminNav: readonly AdminNavItem[] = [
   { label: "Dashboard", href: "/admin/dashboard", permission: "dashboard.view", ready: true, stage: 2 },
+  { label: "Unpublished changes", href: "/admin/unpublished", permission: "content.edit", ready: true, stage: 4 },
   { label: "Homepage", href: "/admin/homepage", permission: "content.edit", ready: false, stage: 5 },
   { label: "Pages", href: "/admin/pages", permission: "content.edit", ready: false, stage: 5 },
   { label: "Services", href: "/admin/services", permission: "content.edit", ready: false, stage: 6 },

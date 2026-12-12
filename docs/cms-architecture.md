@@ -24,7 +24,7 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | 1. Foundation | Docker PostgreSQL, Drizzle schema and migrations, content import and report | Done |
 | 2. Authentication and roles | Login, sessions, RBAC, bootstrap, admin shell, activity log ([cms-authentication.md](cms-authentication.md)) | Done |
 | 3. Public website integration | Pages, search, sitemap and metadata read from the CMS ([cms-content-management.md](cms-content-management.md)) | Done |
-| 4. Publishing and previews | Drafts, preview, publish/unpublish, approval, versions, revalidation | Pending |
+| 4. Publishing and previews | Drafts, preview, publish/unpublish, versions, cache refresh (no approval step: one role) | Done |
 | 5. Site-wide editors | Settings, navigation, SEO, pages and sections, home slides | Pending |
 | 6. Content collections | Services, team, Insights, publications | Pending |
 | 7. Media library | Uploads, validation, replacement, deletion protection | Pending |
@@ -55,6 +55,10 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `lib/cms/types.ts`, `lib/cms/metadata.ts` | Rendered content shapes; page metadata from CMS SEO fields |
 | `lib/cms/slugs.ts` | Published slugs for the proxy's 404 check |
 | `components/cms/RichDocument.tsx` | Allowlist rich-text renderer |
+| `lib/cms/entities.ts`, `lib/cms/tags.ts` | Publishable content types (fields, validation, images, cache tags); cache tag names |
+| `lib/cms/publishing.ts`, `lib/cms/publish-actions.ts` | Drafts, publishing, versions; their Server Actions |
+| `app/api/preview/` | Preview (Draft Mode) on and off |
+| `lib/auth/authorise.ts` | Shared session-and-permission check for Server Actions |
 
 ## Added packages
 

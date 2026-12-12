@@ -74,3 +74,55 @@ text. The original article renders exactly as before (tested).
 
 Book orders are validated against the **published** catalogue: a book that is unpublished cannot be ordered.
 Book formats are always listed hardcopy first (`bookFormatOrder`), because `jsonb` does not keep key order.
+
+## Drafts, preview, publishing and versions (Stage 4)
+
+### How it works
+
+| Step | What happens | The public site |
+|---|---|---|
+| **Save draft** | The editable fields are validated and stored as a draft version (`content_revisions`, state *draft*); the item points at it (`draft_revision_id`). Saving again replaces the same draft | Unchanged |
+| **Preview** | `/api/preview?path=…` (signed-in administrators only) switches on Next.js Draft Mode and opens the real public page, which then shows unpublished items and saved drafts. A banner says so; **Exit preview** switches it off. Signing out also ends preview | Visitors still see the published version |
+| **Publish** | The draft (or the current values) is validated again and copied onto the live row; that version becomes *published*, the previous one *superseded*; image usage is recorded; the affected cache tags are refreshed (`updateTag`) | Shows the change on the next request, without a deployment |
+| **Unpublish / Archive** | The item's status becomes *draft* (or *archived* for articles); its tags are refreshed | Removed. Archived items are also hidden from preview |
+| **Discard changes** | The draft is deleted | Unchanged |
+| **Restore a version** | An earlier version becomes the draft again (preview it, then publish) | Unchanged until published |
+
+Rules: invalid content can never be saved (required text cannot be blank; links and images are checked); pages cannot
+be unpublished (their addresses must keep working; hide sections instead); settings are always live once published.
+Every operation is one database transaction and is written to the activity log.
+
+### What can be published
+
+Defined once in [`lib/cms/entities.ts`](../lib/cms/entities.ts) (editable fields, validation, image fields, cache
+tags, preview page): page sections, home slides, counters, services, team members (including their social links),
+articles, books, menu items, page titles and site settings. The editing screens for each arrive in Stages 5–6 and all
+use this engine.
+
+### Admin screens
+
+- **Unpublished changes** (`/admin/unpublished`): everything with a saved draft or not yet published, with Preview and
+  Review & publish.
+- **Versions** (`/admin/history/<type>/<id>`): the item's state, the Preview / Publish / Discard / Unpublish controls,
+  and its version history (author, time, note, which fields changed), with **Restore as draft** on each version.
+
+### Code
+
+| File | Role |
+|---|---|
+| `lib/cms/publishing.ts` | `saveDraft`, `publish`, `unpublish`, `discardDraft`, `restoreVersion`, `listRevisions`, `listUnpublished` (database only, testable) |
+| `lib/cms/publish-actions.ts` | Server Actions: session and permission check, then the engine, then `updateTag` for the affected tags |
+| `lib/cms/read.ts` | `preview` option: merges drafts and includes unpublished (not archived) items |
+| `app/api/preview/route.ts`, `app/api/preview/exit/route.ts` | Switch Draft Mode on (signed-in administrators only) and off |
+| `components/cms/PreviewBanner.tsx` | The banner on public pages while previewing |
+| `components/admin/PublishControls.tsx`, `components/admin/RestoreButton.tsx` | Reusable controls for the editors |
+
+### Security notes
+
+- Preview is only switched on through `/api/preview`, which requires a valid administrator session (401 otherwise),
+  accepts only public site paths (no admin, API or external addresses), and is logged. The Draft Mode cookie is
+  HttpOnly and unique to each build.
+- While previewing, the proxy lets unpublished article and book addresses through, so they can be checked before
+  publishing; addresses that do not exist still answer "not found".
+- Publishing actions check the session and permission on the server for every request and accept only known content
+  types.

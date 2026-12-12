@@ -1,9 +1,11 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { draftMode } from "next/headers";
 import { getDatabase } from "@/lib/db";
 import type { Database } from "@/lib/db/client";
 import * as fallback from "./fallback";
 import * as read from "./read";
+import { cmsTags } from "./tags";
 import type { PageSeo } from "./types";
 
 /**
@@ -17,24 +19,19 @@ import type { PageSeo } from "./types";
  *   built-in content (lib/cms/fallback.ts) is served, cached for minutes only so the site recovers by itself.
  */
 
-export const cmsTags = {
-  all: "cms",
-  settings: "cms:settings",
-  navigation: "cms:navigation",
-  media: "cms:media",
-  page: (key: string) => `cms:page:${key}`,
-  slides: "cms:slides",
-  counters: "cms:counters",
-  services: "cms:services",
-  team: "cms:team",
-  articles: "cms:articles",
-  books: "cms:books",
-  seo: "cms:seo",
-} as const;
+export { cmsTags };
 
-async function load<T>(what: string, fromDb: (db: Database) => Promise<T>, builtIn: () => T): Promise<T> {
+/**
+ * Draft Mode (preview) is switched on only for signed-in administrators (app/api/preview). In Draft Mode Next.js
+ * bypasses these caches, and the readers also return unpublished content and saved drafts.
+ */
+async function previewing(): Promise<boolean> {
+  return (await draftMode()).isEnabled;
+}
+
+async function load<T>(what: string, fromDb: (db: Database, opts: read.ReadOptions) => Promise<T>, builtIn: () => T): Promise<T> {
   try {
-    const value = await fromDb(getDatabase());
+    const value = await fromDb(getDatabase(), { preview: await previewing() });
     cacheLife("max");
     return value;
   } catch (error) {
@@ -109,7 +106,7 @@ export async function getSeo(kind: "page" | "article" | "book", key: string): Pr
 /** Site-search index of the published content (rebuilt whenever any CMS content is published). */
 export async function getSearchIndex() {
   "use cache";
-  cacheTag(cmsTags.all);
+  cacheTag(cmsTags.all, cmsTags.search);
   cacheLife("max");
   const { buildIndexFrom } = await import("@/lib/search");
   const [home, about, services, insights, contact, settings] = await Promise.all([

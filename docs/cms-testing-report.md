@@ -83,3 +83,23 @@ Results recorded as each stage is completed. Everything was run locally (Docker 
   A stale reading in an early run of step 7 was a test-script timing issue (it waited on a success message left over
   from the previous publish); it led to a fix: action messages now disappear after a few seconds.
 
+
+## Stage 5 — Site-wide editors
+
+- 10 database tests (`tests-db/editors.test.ts`): a valid draft saves; malformed requests, blank required fields and
+  unknown content types are refused; every editor action refuses requests without a session; a new menu item stays
+  off the public site until published, then appears last and refreshes the navigation cache; `javascript:` links are
+  refused; reordering is saved as drafts and goes live when published; removing a menu item removes its dropdown
+  items; a new slide is an unpublished copy; the last published slide cannot be removed; SEO saves refuse a non-https
+  canonical address and a blank title, store empty fields as "none", apply at once, refresh the SEO cache and continue
+  the imported version history; a page can be excluded from search engines.
+- Unit test: the `**bold**` markup round trip for short rich text.
+- Totals: 198 unit tests and 81 database tests pass; lint and type checks are clean; the production build succeeds.
+- Browser, production build (`next start`), temporary local administrator (deleted afterwards):
+  1. the sidebar shows every finished section; Homepage, Pages, About, Services, Contact, Navigation, Contact
+     Information, General Settings and SEO Settings all load, with no browser or server errors;
+  2. About, "Meet the team" heading changed and saved as a draft: a visitor still sees "Meet The Team";
+  3. the administrator's preview shows "Meet Our Team";
+  4. after "Publish all section changes" the visitor sees "Meet Our Team", without a rebuild;
+  5. "+ Add" on a list adds a field and "Remove" takes it away;
+  6. the original heading was put back and published the same way, and the public page shows "Meet The Team" again.

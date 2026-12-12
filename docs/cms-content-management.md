@@ -126,3 +126,34 @@ use this engine.
   publishing; addresses that do not exist still answer "not found".
 - Publishing actions check the session and permission on the server for every request and accept only known content
   types.
+
+## Site-wide editors (Stage 5)
+
+Every editor saves a **draft** first; nothing changes on the public site until it is published (on the editor itself,
+on the Versions page, or under Unpublished changes). SEO is the one exception, see below.
+
+| Screen | Path | Edits |
+|---|---|---|
+| Homepage | `/admin/homepage` | The two hero slides (text, image, order, show/hide, add, remove), the home search box, the BOOK NOW button and the poster settings |
+| Pages | `/admin/pages`, `/admin/pages/<page>` | Each page's sections: text, images, lists, show/hide. "Publish all section changes" publishes the page's drafts together |
+| Navigation | `/admin/navigation` | Header, home poster and footer menus: labels, links, order, show/hide, sub-items, add, remove |
+| Contact Information | `/admin/contact` | Address, phone, email, WhatsApp number and wording, social media profiles |
+| General Settings | `/admin/settings` | Organisation name and description, footer headings and copyright. Credentials (database, email, storage) are never shown here: they stay in the hosting environment settings |
+| SEO Settings | `/admin/seo`, `/admin/seo/<kind>/<id>` | Title, description, share image, canonical address, search-engine indexing for each page, article and book |
+
+How the forms work: the fields of each section are generated from its validated content, with labels and help text
+from `lib/admin/hints.ts`. Short rich text (such as a heading with a bold word) is written as `**bold**`, and line
+breaks are kept. Links must be site paths (`/about`), `https://`, `mailto:` or `tel:` addresses. Images are chosen
+from the imported images (uploads arrive with the media library, Stage 7). Every save is validated on the server
+against the same schema the public site reads with.
+
+### Limitations
+
+- **Section order** on About and Services is set by the page layout, so sections can be shown or hidden but not
+  reordered (reordering would require a public redesign, which is out of scope). Items inside a section (list
+  entries, slides, menu items) can be reordered.
+- **Removing a menu item or slide is immediate**, not a draft (after a confirmation); removing a menu item also
+  removes its dropdown items. The last published hero slide cannot be removed. A new slide or menu item starts as an unpublished draft.
+- **SEO changes apply as soon as they are saved** (metadata has no visible preview). Each save is recorded as a new
+  version, continuing the imported history, and in the activity log.
+- Services, team members, Insights articles and publications get their own editors in Stage 6.

@@ -84,3 +84,15 @@ describe("book formats", () => {
     expect(bookFormatOrder).toEqual(["hardcopy", "ebook"]);
   });
 });
+
+describe("bold-text markup in the editors", () => {
+  it("converts every rich text on the site to markup and back without change", async () => {
+    const { richToMarkup, markupToRich } = await import("@/lib/cms/rich-markup");
+    const { services } = await import("@/lib/content/services");
+    const { home } = await import("@/lib/content/home");
+    const all = [...services.whatWeOffer.items.map((i) => i.text), home.bookSession.heading];
+    for (const r of all) expect(markupToRich(richToMarkup(r))).toEqual(JSON.parse(JSON.stringify(r)));
+    expect(markupToRich("Plain")).toBe("Plain");
+    expect(markupToRich("a **b**\nc")).toEqual(["a ", { b: "b" }, { br: true }, "c"]);
+  });
+});

@@ -25,7 +25,7 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | 2. Authentication and roles | Login, sessions, RBAC, bootstrap, admin shell, activity log ([cms-authentication.md](cms-authentication.md)) | Done |
 | 3. Public website integration | Pages, search, sitemap and metadata read from the CMS ([cms-content-management.md](cms-content-management.md)) | Done |
 | 4. Publishing and previews | Drafts, preview, publish/unpublish, versions, cache refresh (no approval step: one role) | Done |
-| 5. Site-wide editors | Settings, navigation, SEO, pages and sections, home slides | Pending |
+| 5. Site-wide editors | Settings, contact, navigation, SEO, pages and sections, home slides | Done |
 | 6. Content collections | Services, team, Insights, publications | Pending |
 | 7. Media library | Uploads, validation, replacement, deletion protection | Pending |
 | 8. Inbox and dashboard | Enquiries, book orders, dashboard figures | Pending |
@@ -59,6 +59,9 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `lib/cms/publishing.ts`, `lib/cms/publish-actions.ts` | Drafts, publishing, versions; their Server Actions |
 | `app/api/preview/` | Preview (Draft Mode) on and off |
 | `lib/auth/authorise.ts` | Shared session-and-permission check for Server Actions |
+| `lib/cms/editor-actions.ts`, `lib/cms/editor-data.ts` | Editor Server Actions (save draft, publish several, add/remove/reorder, SEO) and editor data loading |
+| `lib/cms/rich-markup.ts`, `lib/admin/hints.ts` | Short rich text ↔ `**bold**` markup; editor field labels and help |
+| `components/admin/editor/` | Generic form (`JsonForm`), image picker, entity editor, SEO form |
 
 ## Added packages
 

@@ -19,7 +19,9 @@ export const href = z
   .string()
   .trim()
   .min(1, "Required")
-  .refine((v) => /^\/(?!\/)/.test(v) || /^https:\/\/\S+$/.test(v) || /^(mailto|tel):\S+$/.test(v), "Use /path, https://…, mailto: or tel:");
+  // A site path may not start with two slashes or a slash and a backslash (browsers read both as another site), nor
+  // contain backslashes or spaces.
+  .refine((v) => /^\/(?![/\\])[^\s\\]*$/.test(v) || /^https:\/\/[^\s\\]+$/.test(v) || /^(mailto|tel):\S+$/.test(v), "Use /path, https://…, mailto: or tel:");
 const link = z.object({ label: text, href });
 
 /** Inline rich text as rendered today: plain strings, bold segments and line breaks. */

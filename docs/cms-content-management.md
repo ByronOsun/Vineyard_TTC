@@ -1,7 +1,27 @@
 # CMS content management
 
-How the public website gets its content from the CMS, and how content is managed. This document grows with each
-stage; the editing screens arrive in Stages 4–8.
+How the public website gets its content from the CMS, and how an administrator manages it: the administrator's
+guide. Sign in at **`/admin/login`**.
+
+| To change… | Go to |
+|---|---|
+| The home screen (slides, search box, BOOK NOW, slide timing) | Homepage |
+| Any page's text and photos (About, Services, Insights listing, Publications intro, Contact) | Pages |
+| The services grid | Services |
+| The team on About, and the counters above it | Team Members |
+| Articles, their categories and scheduling | Vineyard Insights |
+| Books, prices and formats | Publications |
+| Images | Media Library |
+| The menus (header, home screen, footer) | Navigation |
+| Phone, email, WhatsApp, social profiles | Contact Information |
+| Organisation name, footer wording | General Settings |
+| Search-engine titles, descriptions and sharing images | SEO Settings |
+| Contact messages and book orders | Contact Enquiries |
+| Everything waiting to be published | Unpublished changes |
+
+The workflow is always: **edit → Save draft → Preview → Publish**. Visitors see nothing until you publish; the
+website updates at once, without a new deployment. Every published version is kept (**Version history**) and can be
+restored. The sections below explain each part, in the order it was built.
 
 ## How the public site reads content (Stage 3)
 
@@ -96,8 +116,7 @@ Every operation is one database transaction and is written to the activity log.
 
 Defined once in [`lib/cms/entities.ts`](../lib/cms/entities.ts) (editable fields, validation, image fields, cache
 tags, preview page): page sections, home slides, counters, services, team members (including their social links),
-articles, books, menu items, page titles and site settings. The editing screens for each arrive in Stages 5–6 and all
-use this engine.
+articles, books, menu items, page titles and site settings. Every editing screen (Stages 5–6) uses this engine.
 
 ### Admin screens
 
@@ -204,44 +223,10 @@ the article.
 
 ## Media library (Stage 7)
 
-`/admin/media`: every image of the site (the 29 originals and uploads), searchable by name or description and
-filterable by folder. Each image has its own page with its size, address, storage and uploader, **where it is used**
-(with links), its description and folder, **Replace** and **Delete**. Images can also be uploaded straight from any
-image picker in the editors ("Upload a new image"); the new image is selected at once.
-
-### Uploads
-
-- **Accepted:** JPEG, PNG, WebP and AVIF, up to **4 MB** and 10,000 pixels a side (Vercel limits a request to 4.5 MB).
-  The type is read from the file's content with Sharp, never from its name or the browser.
-- **Refused:** SVG (it can contain scripts), GIF, HEIC, TIFF, PDF, anything that is not a readable image, files over
-  the limits, and an exact copy of an image already in the library. A description (alternative text) is required.
-- **Cleaned:** every image is decoded and re-encoded: the camera's rotation is applied and all metadata is removed
-  (EXIF including GPS location, XMP, comments), as is anything hidden after the image data.
-- **Stored** under an unguessable, never-reused name, `uploads/<year>/<month>/<name>-<random>.<ext>`:
-  - **development** (`MEDIA_STORAGE=local`): the project's `.media/` folder (gitignored), served by
-    `/media/...` with `nosniff` and a sandboxing Content-Security-Policy; only keys of that form are served;
-  - **production** (`MEDIA_STORAGE=blob`): Vercel Blob, public read, using `BLOB_READ_WRITE_TOKEN` from the hosting
-    settings. The token is never shown in the CMS, sent to the browser or stored in the database. Without it,
-    uploads are refused with a clear message.
-- The 29 original images stay in `public/` at their original paths. They are never copied or uploaded anywhere.
-
-### Where-used, deleting and replacing
-
-- **Where used** covers live content (every image field, sections, settings, the logo, SEO sharing images), saved
-  **drafts**, and images placed inside **article texts** (by address).
-- **Delete** is offered only when nothing uses the image, and never for the original site images (they are part of
-  the site's files; they can be replaced). The stored file is removed with the record.
-- **Replace** swaps the file everywhere at once: the record keeps its id, so pages, drafts and versions follow, and
-  article texts and drafts that contain the old address are updated. The old file is removed unless an earlier
-  version of some content refers to its address, so restoring an old version never shows a broken image. Replacing
-  an original image leaves its file in `public/` untouched.
-- Editing a description or folder applies at once; the site uses the new description.
-
-### Limitations
-
-- Restoring an old version that used an image which has since been **deleted** cannot be published (the image no
-  longer exists); choose another image in it first.
-- No cropping or resizing in the CMS (Next.js serves suitably sized versions automatically).
+Images are managed in the media library (`/admin/media`), and can be uploaded from any image picker in the editors.
+Uploads are validated and cleaned (JPEG, PNG, WebP, AVIF; up to 4 MB; metadata such as GPS location removed); an
+image in use cannot be deleted; replacing an image changes it everywhere. Full details:
+[cms-media-library.md](cms-media-library.md).
 
 ## Inbox and dashboard (Stage 8)
 

@@ -24,8 +24,9 @@ Owner decision (11 December 2026): there is **one role, Administrator**, with fu
 Administrator and Editor roles of the original brief were removed, and with them the approval step for editors.
 
 The permission names in [`lib/auth/permissions.ts`](../lib/auth/permissions.ts) are kept, so every admin page and
-Server Action still states what it needs and checks it on the server (`requireSession`, `can`, and `authorise` in
-[`lib/auth/actions.ts`](../lib/auth/actions.ts)). An administrator is refused when:
+Server Action still states what it needs and checks it on the server (`requireSession` and `can` in [`lib/auth/dal.ts`](../lib/auth/dal.ts) and
+[`lib/auth/permissions.ts`](../lib/auth/permissions.ts), and `authorise` in
+[`lib/auth/authorise.ts`](../lib/auth/authorise.ts), which every Server Action calls first). An administrator is refused when:
 
 - there is no valid session (signed out, expired, revoked);
 - the account is deactivated (its sessions end immediately);
@@ -82,8 +83,9 @@ without any session cookie to the login page early; it is never the protection.
 ## Activity log
 
 Records sign-in, sign-out, failed and blocked sign-ins (without an actor; the email is named), denied actions,
-administrator creation and changes, temporary passwords and password changes. Later stages add content, publishing
-and media events. Summaries never contain passwords, tokens or keys (enforced by `assertNoSecrets`).
+administrator creation and changes, temporary passwords and password changes; also content (drafts, publishing,
+versions, deletions), SEO, media and inbox events. Inbox entries name the action and the record, not the sender's
+personal details. Summaries never contain passwords, tokens or keys (enforced by `assertNoSecrets`).
 
 ## Configuration
 

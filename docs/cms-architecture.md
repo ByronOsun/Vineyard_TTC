@@ -19,6 +19,10 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 
 ## Status by stage
 
+All nine stages are complete **locally**. Nothing has been deployed; production steps and their checklist are in
+[cms-deployment.md](cms-deployment.md).
+
+
 | Stage | Scope | Status |
 |---|---|---|
 | 1. Foundation | Docker PostgreSQL, Drizzle schema and migrations, content import and report | Done |
@@ -29,9 +33,9 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | 6. Content collections | Services, team and counters, Insights (rich text editor, categories, scheduling), publications | Done |
 | 7. Media library | Uploads (local / Vercel Blob), Sharp validation and cleaning, replacement, where-used and deletion protection | Done |
 | 8. Inbox and dashboard | Contact messages and book orders saved before their emails, separate delivery status and resend, inbox, dashboard figures | Done |
-| 9. Final testing and documentation | Security tests, documentation, full verification | Pending |
+| 9. Final testing and documentation | Security suite, HTTP and visual verification, all documentation, deployment checklist | Done |
 
-## Code layout (so far)
+## Code layout
 
 | Path | Purpose |
 |---|---|
@@ -65,6 +69,8 @@ PostgreSQL (Neon / local Docker)  →  lib/cms (typed content services)  →  ex
 | `lib/media/` | Upload checks and cleaning (`process.ts`, Sharp), storage adapters (`storage.ts`: local / Vercel Blob), where-used (`references.ts`), Server Actions (`actions.ts`) |
 | `app/media/[...path]/route.ts` | Serves locally stored uploads (development storage only) |
 | `components/admin/MediaForms.tsx`, `components/admin/MediaGrid.tsx` | Upload, details, replace and delete forms; the library grid |
+| `lib/json-ld.ts` | Safe serialisation of structured data (JSON-LD) into the page |
+| `tests/`, `tests-db/` | Unit tests (no database) and database integration tests, including the security suites (`tests/security.test.tsx`, `tests-db/security.test.ts`) |
 | `lib/inbox/` | Saving messages and orders and recording email delivery (`store.ts`), inbox queries, Server Actions (read / archive / delete / resend) |
 | `components/admin/InboxList.tsx`, `components/admin/MessageActions.tsx`, `components/admin/InboxBits.tsx` | Inbox list with bulk actions, message controls, email status badge |
 | `components/admin/CollectionList.tsx`, `components/admin/CategoryManager.tsx` | Lists of items edited in place (services, team, counters); Insights categories |

@@ -1,7 +1,12 @@
 # CMS testing report
 
-Results recorded as each stage is completed. Everything was run locally (Docker PostgreSQL, `next build` +
+Results recorded as each stage was completed. Everything was run locally (Docker PostgreSQL, `next build` +
 `next start`); no production system was involved.
+
+**Final result (Stage 9, 12 December 2026):** lint clean; type check clean; **213 unit tests** (14 files) and
+**127 database integration tests** (9 files) pass; production build succeeds (47 pages); `npm audit --omit=dev`:
+0 vulnerabilities. The public pages are pixel-identical to the pre-CMS site in 17 of 18 captures and textually
+identical in all 18 (see Stage 9). Coverage of the brief's testing requirements: [matrix](#coverage-of-the-briefs-testing-requirements).
 
 ## Commands
 
@@ -209,3 +214,90 @@ from the text.
      not configured;
   4. opening it marked it read; archiving moved it to Archived; the order page shows the book, format, quantity,
      price on request, phone, delivery address and email status.
+
+## Stage 9 — Final testing and documentation
+
+### Security suite
+
+- **Every Server Action is checked automatically** (`tests-db/security.test.ts`). The test finds every
+  `"use server"` module under `app/`, `lib/` and `components/` (26 actions today), and calls each protected action
+  in four states: no session; a forged session cookie; the session of an account deactivated after signing in; an
+  account that must still change a temporary password. Every call sends a form that would change data if allowed.
+  Each must answer with the session or permission error, and a fingerprint of all content, settings, media, inbox and
+  account tables must be unchanged. Only `loginAction`, `logoutAction`, the contact form and the checkout are public
+  (they have their own protections), and the password change stays available to an account that must change its
+  password. **Checked by mutation:** with the session check removed from one action, all four tests fail on it.
+- **Input validation:** a 600 KB payload, broken JSON and unknown content types are refused; `__proto__` and
+  `constructor` keys and unknown fields are dropped (no prototype pollution, nothing extra stored); identifiers such
+  as `' OR 1=1 --` or `footer'; DROP TABLE …` are treated as data (nothing changes).
+- **Unsafe HTML** (`tests/security.test.tsx`): structured data (JSON-LD) built from CMS settings cannot close its
+  script element (`<`, `>`, `&` and the line separators are escaped; the data is unchanged); plain and short rich
+  text are escaped; article rich text loses scripts, event handlers, styles, `javascript:`/`data:` links and images
+  and protocol-relative addresses, both when saved and when displayed; CMS links accept only site paths, `https`,
+  `mailto` and `tel`.
+- **Preview redirects** go only to public pages of this site: other sites, `//`, `/\`, the admin area, API routes and
+  dot-segment tricks (`/./admin`, `/x/%2e%2e/admin`) are refused.
+
+Two defects found and fixed by this suite:
+
+- **Backslash links:** the link validator accepted `/\evil.example`, which browsers open as another site
+  (`//evil.example`). Site paths may no longer contain backslashes or spaces. The public renderer uses the same
+  check, so such a link would also not be shown.
+- **Preview dot segments:** `safePreviewPath` checked the text but not the address as a browser resolves it, so
+  `/./admin` or `/x/%2e%2e/admin` passed (harmless in practice: same site, and the admin area still needs a session).
+  The path is now also checked after resolution.
+
+The structured-data escaping was moved into a tested helper (`lib/json-ld.ts`) and now also escapes `>`, `&` and the
+line separators.
+
+### HTTP checks on the production build (`next start`)
+
+| Check | Result |
+|---|---|
+| 15 public addresses (all pages, the article, the 4 books, search, sitemap, robots, icon) | 200 |
+| Unknown pages, article, book; encoded traversal in an article address and the media route | 404 |
+| 8 legacy Joomla addresses | 301 to the new routes (search term kept) |
+| All 25 admin routes (every `page.tsx` under `app/admin` except the login page; dynamic ones with real ids) without a session | 307 to `/admin/login`, with the page kept in `next` |
+| `/admin` responses | `X-Robots-Tag: noindex, nofollow, noarchive`, `Cache-Control: private, no-store` |
+| `/api/preview` without a session (also with an external address) | 401 |
+| Public response headers | CSP (incl. Blob images), `nosniff`, `X-Frame-Options: DENY`, Referrer-Policy, HSTS, Permissions-Policy; no `X-Powered-By` |
+| `robots.txt` / `sitemap.xml` | `Disallow: /admin`; 11 public addresses, no admin pages |
+| Login page | No secrets or connection strings in the HTML |
+| Session cookie after signing in | `__Host-vtc_admin`, HttpOnly, Secure, SameSite=Strict, path `/`, ends at the 8-hour limit |
+
+### Design preserved
+
+The nine public pages were captured at 1440 and 390 pixels with the Stage 3 script and compared with the captures
+taken **before the CMS** was connected: 17 of 18 are pixel-identical; mobile About differs by 0.26% (the same
+scroll-animation timing artefact recorded in Stage 3), and the page text is identical in all 18.
+
+### Admin on phone, tablet and desktop
+
+At 390, 820 and 1440 pixels, the dashboard, inbox, Insights, an About page editor, the media library and
+Administrators fit without horizontal scrolling; on phone and tablet the menu opens from a Menu button; no errors.
+(The browser checks used a temporary local administrator; the local database was snapshotted before and restored
+afterwards.)
+
+## Coverage of the brief's testing requirements
+
+| Requirement (brief §22) | Where it is tested |
+|---|---|
+| **Authentication:** valid and invalid login | `tests-db/auth.test.ts` (login: right password, generic answer for wrong password and unknown email, lockouts) and browser runs in every stage |
+| Session expiration | `tests-db/auth.test.ts` (30 minutes idle, 8 hours absolute) |
+| Logout | `tests-db/auth.test.ts`, `tests/cms-auth.test.ts` (cookie removed with the same attributes) |
+| Unauthorised access | `tests-db/security.test.ts` (every action, four states); Stage 9 HTTP checks (every admin route) |
+| Role-based permissions | One role (owner decision); `tests/cms-auth.test.ts` (permissions), `tests-db/auth.test.ts` and `tests-db/security.test.ts` (temporary-password and deactivated accounts refused) |
+| **Content:** create, read, update, delete | `tests-db/collections.test.ts`, `tests-db/editors.test.ts`, `tests-db/public-content.test.ts` |
+| Draft, publish, unpublish, preview, version restoration | `tests-db/publishing.test.ts`; browser runs in Stages 4–6 |
+| **Media:** upload, validate, replace, delete, referenced assets protected | `tests-db/media.test.ts`, `tests/media-route.test.ts`; browser run in Stage 7 |
+| **Public website:** published content appears; drafts stay private | `tests-db/public-content.test.ts`, `tests-db/publishing.test.ts`, browser runs |
+| Content changes do not break layouts | DB-equals-fallback tests (`tests-db/public-content.test.ts`), visual comparison (Stages 3 and 9) |
+| Metadata updates correctly | `tests-db/editors.test.ts` (SEO), `tests/cms-rendering.test.tsx` |
+| Existing URLs remain valid | `tests/legacy-redirects.test.ts`, Stage 9 HTTP checks, `tests/cms-slugs.test.ts` |
+| **Security:** unauthorised Server Actions | `tests-db/security.test.ts` (automatic discovery) and each stage's access tests |
+| Cross-user access attempts | `tests-db/security.test.ts` and `tests-db/auth.test.ts` (a deactivated account's session cannot change another account; one administrator cannot deactivate themselves or the last active one) |
+| Unsafe HTML | `tests/security.test.tsx`, `tests-db/collections.test.ts` (article cleaning), `tests/cms-rendering.test.tsx` |
+| Malicious uploads | `tests-db/media.test.ts` (SVG with script, PHP named `.jpg`, oversize, pixel bomb, metadata removal) |
+| Session protection | `tests-db/auth.test.ts` (hashed tokens, expiry, revocation), Stage 9 cookie check |
+| Input validation | `tests-db/security.test.ts`, the schema tests in every stage, `tests/contact.test.ts`, `tests/orders.test.ts` |
+| TypeScript, ESLint, unit, integration, production build | Final result above |

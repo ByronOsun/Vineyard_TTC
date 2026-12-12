@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { jsonLdHtml } from "@/lib/json-ld";
 import { Poster } from "@/components/landing/Poster";
 import { getHomeContent, getNavigation, getSeo, getSiteSettings } from "@/lib/cms/content";
 import { buildMetadata } from "@/lib/cms/metadata";
@@ -39,8 +40,8 @@ export default async function HomePage() {
     <>
       <script
         type="application/ld+json"
-        // "<" is escaped so the JSON can never close the script element.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd(settings)).replace(/</g, "\\u003c") }}
+        // Escaped (lib/json-ld.ts) so CMS content can never close the script element.
+        dangerouslySetInnerHTML={{ __html: jsonLdHtml(organizationJsonLd(settings)) }}
       />
       <Poster home={home} menu={navigation.landing} settings={settings} />
     </>

@@ -26,7 +26,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 | Enum | Values |
 |---|---|
 | `admin_role` | `admin` (one role, full access; owner decision 2026-12-11) |
-| `content_status` | `draft`, `pending`, `published`, `archived` |
+| `content_status` | `draft`, `pending`, `published`, `archived`. `pending` (awaiting approval) is unused since the single-role decision removed the approval step; it is kept rather than recreating the type in a migration |
 | `media_storage` | `static` (shipped in `public/`), `local` (development uploads), `blob` (Vercel Blob) |
 | `inbox_status` | `unread`, `read`, `archived` |
 | `delivery_status` | `pending`, `sent`, `failed`, `not_configured` |

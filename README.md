@@ -11,10 +11,11 @@ A faithful rebuild of **<https://www.vineyardttc.co.ke>** (originally Joomla/PHP
 | 1. Website inspection | ✅ Complete. See [docs/website-audit.md](docs/website-audit.md) |
 | 2. Asset and content collection | ✅ Complete. Images are in `public/images/` ([asset inventory](docs/asset-inventory.md)); copy is in `lib/content/` ([content inventory](docs/content-inventory.md)) |
 | 3. Next.js setup | ✅ Complete. Architecture, routes, redirects, search, contact form backend. Pages render the full content with structural markup only |
-| 4. Reconstruction | Pending: pixel-faithful layouts and interactions (slider, accordion, pop-ups, counters, carousel) |
-| 5. Functionality | Partly done in Stage 3. Contact form **email delivery is untested** ([docs/contact-form.md](docs/contact-form.md)) |
-| 6. QA | Pending |
-| 7. Final report | Pending |
+| 4. Reconstruction | ✅ Complete: layouts and interactions checked against the original ([docs/testing-report.md](docs/testing-report.md)) |
+| 5. Functionality | Contact form and book checkout work; **email delivery is untested** (no email provider configured; [docs/contact-form.md](docs/contact-form.md)) |
+| 6. QA | Audits: [accessibility](docs/accessibility-audit.md), [SEO](docs/seo-audit.md), [security](docs/security-audit.md) |
+| 7. Final report | [Migration report](docs/migration-report.md) is a draft |
+| CMS | ✅ All nine stages complete **locally** ([docs/cms-architecture.md](docs/cms-architecture.md)); not deployed |
 
 ## Getting started
 
@@ -26,32 +27,65 @@ cp .env.example .env.local   # then fill in; see docs/contact-form.md
 npm run dev                  # http://localhost:3000
 ```
 
-The site runs without any environment variables. In that state, contact-form submissions are validated but fail with the failure message, because no email provider is configured. In production `CONTACT_FORM_SECRET` is required.
+The public site runs without any environment variables (it then serves its built-in content). With the CMS database configured, contact messages and orders are saved in the CMS inbox even while no email provider is set up. In production `CONTACT_FORM_SECRET` is required.
 
 | Script | What it does |
 | --- | --- |
 | `npm run dev` | Development server |
 | `npm run build` / `npm start` | Production build and server |
-| `npm test` | Vitest: content fidelity, image integrity, redirects, search, contact form |
+| `npm test` | Vitest unit tests: content fidelity, image integrity, redirects, search, forms, CMS rendering and security |
 | `npm run typecheck` | Generates route types (`next typegen`), then runs `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run images` | Rebuilds `public/images/` from the originals using `lib/image-manifest.json`, then regenerates `docs/asset-inventory.md` |
 
-## Content management system (in progress)
+## Content management system
 
-A database-driven CMS is being added in nine stages (status: [docs/cms-architecture.md](docs/cms-architecture.md)).
-It runs locally only; nothing is deployed. Local setup (needs Docker):
+The public website is managed through a CMS built into this application: **`/admin`** (sign-in at
+`/admin/login`). Administrators edit the homepage, every page's sections, services, team members, Insights articles
+(rich text editor, categories, scheduling), publications, navigation, contact information, SEO and images; read
+contact messages and book orders; and publish without a new deployment. Changes are saved as drafts, previewed, then
+published; every published version is kept and can be restored. The public design is unchanged.
+
+**It runs locally only; nothing is deployed.** Production steps are in
+[docs/cms-deployment.md](docs/cms-deployment.md) and each needs the owner's approval.
+
+### Local setup
+
+Needs Docker (for PostgreSQL) in addition to Node.js.
 
 ```sh
-npm run db:up            # PostgreSQL 17 in Docker (port 5434)
-npm run db:migrate       # create the tables
-npm run cms:import       # import the existing content (idempotent; report: docs/cms-content-migration.md)
-npm run cms:create-admin # create the first administrator (interactive; no default account exists)
-npm run dev              # then sign in at http://localhost:3000/admin/login
+npm install
+cp .env.example .env.local   # set DATABASE_URL, DATABASE_URL_TEST and CMS_SECRET (values in the file)
+npm run db:up                # PostgreSQL 17 in Docker (port 5434)
+npm run db:migrate           # create the tables
+npm run cms:import           # import the existing site content (idempotent; report: docs/cms-content-migration.md)
+npm run dev                  # http://localhost:3000
 ```
 
-`.env.local` needs `DATABASE_URL`, `DATABASE_URL_TEST` and `CMS_SECRET` (see `.env.example`).
-`npm run test:db` runs the database integration tests against a separate test database.
+### First administrator (bootstrap)
+
+There is no default account and no registration page. Create the first administrator in an interactive terminal:
+
+```sh
+npm run cms:create-admin
+```
+
+It asks for a name, an email address and a password (12+ characters; typed without being shown, never logged or
+passed on the command line), and works only while no active administrator exists. Sign in at
+<http://localhost:3000/admin/login>. Further administrators are created in the CMS (**Administrators**); they get a
+temporary password and must change it at first sign-in. For production, the same command needs `--production` and a
+confirmation variable ([docs/cms-authentication.md](docs/cms-authentication.md)).
+
+### CMS scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run db:up` / `npm run db:down` | Start / stop the local PostgreSQL container |
+| `npm run db:generate` | Generate a SQL migration from `lib/db/schema.ts` (into `drizzle/`, committed) |
+| `npm run db:migrate` | Apply migrations (refuses a remote database without `--production` and a confirmation) |
+| `npm run cms:import` | Import the existing content (never overwrites; same production guard) |
+| `npm run cms:create-admin` | Create the first administrator (same production guard) |
+| `npm run test:db` | Database integration tests, against the separate `vineyard_cms_test` database |
 
 ## Architecture
 
@@ -115,4 +149,4 @@ tools/recon/                 Stage 1 capture scripts
 - [Contact form](docs/contact-form.md): Resend setup, DNS requirements, go-live checklist
 - [Testing report](docs/testing-report.md)
 - [Migration report](docs/migration-report.md) (draft)
-- CMS: [architecture](docs/cms-architecture.md), [database schema](docs/cms-database-schema.md), [authentication](docs/cms-authentication.md), [content management](docs/cms-content-management.md), [content migration](docs/cms-content-migration.md), [deployment](docs/cms-deployment.md), [testing report](docs/cms-testing-report.md)
+- CMS: [architecture](docs/cms-architecture.md), [database schema](docs/cms-database-schema.md), [authentication](docs/cms-authentication.md), [content management](docs/cms-content-management.md) (the administrator's guide), [media library](docs/cms-media-library.md), [content migration](docs/cms-content-migration.md), [deployment](docs/cms-deployment.md) (with the deployment checklist), [testing report](docs/cms-testing-report.md)

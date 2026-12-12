@@ -1,7 +1,7 @@
 # CMS deployment
 
 > **Status: not deployed.** Everything described here has been built and tested locally only. No production
-> database, Blob store, environment variable, DNS record, email setting or administrator account has been created or
+> database, storage bucket, environment variable, DNS record, email setting or administrator account has been created or
 > changed, and nothing has been pushed to GitHub. **Each production step below needs explicit approval from the owner
 > first.** Do not treat the production CMS as operational until the verification at the end has been completed.
 
@@ -11,7 +11,7 @@
 |---|---|---|
 | Application | `npm run dev`, or `npm run build && npm start` | Vercel project for `vineyard-ttc.vizia.co.ke` |
 | Database | Docker PostgreSQL 17 (`compose.yaml`, port 5434) | Neon PostgreSQL (pooled connection, TLS) |
-| Media uploads | `.media/` (gitignored) | Vercel Blob |
+| Media uploads | `.media/` (gitignored) | Supabase Storage (a public bucket; storage only, the database stays Neon) |
 | Email | Usually not configured (messages are still saved in the inbox) | Resend, sender on a verified domain |
 | Configuration | `.env.local` (gitignored) | Vercel → Settings → Environment Variables |
 
@@ -67,7 +67,7 @@ Work through the steps in order. Tick each one only when its check passes.
 
 ### 1. Before starting
 
-- [ ] Owner approval for each production step below (database, data import, Blob, environment variables, email,
+- [ ] Owner approval for each production step below (database, data import, Supabase Storage, environment variables, email,
       first administrator, deployment).
 - [ ] Local verification passes on the commit to deploy: `npm run lint`, `npm run typecheck`, `npm test`,
       `npm run test:db`, `npm run build` (results in [cms-testing-report.md](cms-testing-report.md)).
@@ -98,7 +98,7 @@ Work through the steps in order. Tick each one only when its check passes.
       `Migrating REMOTE database "neondb" on ep-….neon.tech…` and the administrator command prints
       `Create the first administrator in "neondb" on ep-….neon.tech` before doing anything; the import names its target
       on the **Target** line of its report. Stop if any of them says `local` or `127.0.0.1`.
-- [ ] Apply the migrations (`drizzle/0000` … `0003`):
+- [ ] Apply the migrations (`drizzle/0000` … `0004`):
       ```bash
       DATABASE_URL="$NEON_DIRECT_URL" CMS_CONFIRM_PRODUCTION_MIGRATION=neondb npm run db:migrate -- --production
       ```
@@ -133,11 +133,28 @@ Work through the steps in order. Tick each one only when its check passes.
 For later migrations: create a Neon branch first, then load the direct string and migrate the same way (never with the
 pooled string). Each migration file runs in a transaction; restore from the branch if anything goes wrong.
 
-### 3. Media storage (Vercel Blob)
+### 3. Media storage (Supabase Storage)
 
-- [ ] Vercel → Storage → Create → Blob, connected to this project. Vercel adds `BLOB_READ_WRITE_TOKEN`.
+Supabase is used for **object storage only**; the database stays Neon. Nothing in the application creates or
+changes the bucket: it is set up by hand, once.
+
+- [ ] In the Supabase project's dashboard: **Storage → New bucket**.
+      - Name: e.g. `vineyard-media` (lower case; this becomes `SUPABASE_STORAGE_BUCKET`).
+      - **Public bucket: on.** The website's images are shown to every visitor. Public means anyone can *read* an
+        object by its address; it does not allow anyone to upload, list or delete.
+      - Recommended (defence in depth): file size limit **5 MB** (the CMS enforces 4 MB).
+      - Allowed MIME types: either no restriction, or **exactly** `image/jpeg, image/png, image/webp, image/avif`.
+        The CMS accepts and stores all four formats; **if `image/avif` is missing from the list, every AVIF upload is
+        refused by Supabase** and the administrator only sees "The image could not be stored".
+- [ ] Do **not** add storage policies that let the `anon` or `authenticated` roles insert, update or delete objects.
+      The CMS uploads and deletes with the service-role key on the server only, after its own administrator checks.
+- [ ] Note the project URL (**Project Settings → API**, e.g. `https://<project-ref>.supabase.co`) and the
+      **secret** key from the same page. Either format works: a new secret key (`sb_secret_…`, recommended; sent to
+      Supabase on the `apikey` header only) or the legacy `service_role` key (a long key starting `eyJ`; Supabase is
+      deprecating these in early 2027). A publishable or `anon` key does **not** work (uploads are refused). Paste the key only into Vercel's environment variable form
+      (step 4); never into the repository, a document, a chat, or any variable whose name starts with `NEXT_PUBLIC_`.
 - [ ] Nothing to migrate: the 29 original images stay in `public/` and deploy with the site. **Do not upload them
-      to Blob.** Details: [cms-media-library.md](cms-media-library.md).
+      to Supabase.** Details: [cms-media-library.md](cms-media-library.md).
 
 ### 4. Environment variables (Vercel → Settings → Environment Variables, Production)
 
@@ -147,8 +164,10 @@ pooled string). Each migration file runs in a transaction; restore from the bran
 | `DATABASE_POOL_MAX` | `5` (or lower) | Few connections per function instance |
 | `CMS_SECRET` | A **new** random value (see below) | Hashes IP addresses (login limits, activity log, inbox) |
 | `CONTACT_FORM_SECRET` | A **different new** random value (see below) | Signs the contact and checkout form tokens |
-| `MEDIA_STORAGE` | `blob` | |
-| `BLOB_READ_WRITE_TOKEN` | added by Vercel in step 3 | Never shown in the CMS |
+| `MEDIA_STORAGE` | `supabase` | Any other value refuses uploads |
+| `SUPABASE_URL` | the project URL from step 3, `https://<project-ref>.supabase.co` | Not secret. Must be set **before the build**: it decides which image host the site allows (`next.config.ts`) |
+| `SUPABASE_STORAGE_BUCKET` | the bucket name from step 3 | Not secret. Also needed at build time, as above |
+| `SUPABASE_SERVICE_ROLE_KEY` | the secret key from step 3 (`sb_secret_…`, or a legacy `service_role` key `eyJ…`) | **Secret**, server-side only; any other format refuses uploads; never shown in the CMS. Never create a `NEXT_PUBLIC_` copy of it |
 | `RESEND_API_KEY` | from Resend | Only once the email setup is approved ([contact-form.md](contact-form.md)); never shown in the CMS |
 | `RESEND_FROM_EMAIL` | a sender on a domain verified in Resend, e.g. `Vineyard TTC <website@vineyard-ttc.vizia.co.ke>` | |
 | `CONTACT_TO_EMAIL` | `info@vineyardttc.co.ke` (default) | Where notification emails go |
@@ -198,7 +217,10 @@ configured", and can be sent later from the inbox.
       3 team members, 29 images).
 - [ ] Change a small piece of text as a draft, preview it, publish it, check the public page shows it without a
       new deployment; then restore the previous version and publish again.
-- [ ] Upload a test image in `/admin/media` (it gets a `…blob.vercel-storage.com` address), then delete it.
+- [ ] Upload a test image in `/admin/media`: its page shows "Stored in: Supabase Storage" and an address starting
+      with `https://<project-ref>.supabase.co/storage/v1/object/public/<bucket>/uploads/`; the image displays in the
+      library and inside an article preview. Delete it, and check in the Supabase dashboard that the object is gone
+      from the bucket.
 - [ ] Send the contact form: it appears in Contact Enquiries; with email configured, its status is "Email sent"
       and the email arrives at `CONTACT_TO_EMAIL`. Then delete the test message.
 - [ ] Response headers include the Content-Security-Policy, `X-Frame-Options: DENY` and HSTS; `/admin` pages send
@@ -217,7 +239,11 @@ configured", and can be sent later from the inbox.
 
 - **Publishing needs no deployment.** Published changes appear on the next request (cache tags are refreshed).
 - **Scheduled articles** appear on their own within about a minute of their time.
-- **Backups:** Neon keeps point-in-time history (depending on the plan); take a branch before risky changes. Blob
-  files are not versioned; a replaced file is kept while an old version still refers to it.
-- **Secrets** live only in Vercel's environment settings. The CMS never displays the database URL, the Blob token,
-  the Resend key or the secrets.
+- **Backups:** Neon keeps point-in-time history (depending on the plan); take a branch before risky changes. Supabase
+  Storage objects are not versioned and are not covered by Neon's history; a replaced file is kept while an old
+  version still refers to it. If an object removal fails, the CMS logs it and the leftover object can be deleted in
+  the Supabase dashboard.
+- **Changing `SUPABASE_URL` or the bucket** needs a new deployment (they are read when the site is built), and images
+  already uploaded keep their old addresses.
+- **Secrets** live only in Vercel's environment settings. The CMS never displays the database URL, the Supabase
+  service-role key, the Resend key or the secrets.

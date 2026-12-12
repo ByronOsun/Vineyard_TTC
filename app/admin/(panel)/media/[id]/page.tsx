@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Image" };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const size = (b: number) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
-const storageNames = { static: "Original site file (public/)", local: "Local development storage", blob: "Vercel Blob" } as const;
+const storageNames = { static: "Original site file (public/)", local: "Local development storage", blob: "Vercel Blob (retired)", supabase: "Supabase Storage" } as const;
 
 /** One image: preview, facts, where it is used, description, replace, delete. */
 export default function MediaItemPage({ params }: PageProps<"/admin/media/[id]">) {

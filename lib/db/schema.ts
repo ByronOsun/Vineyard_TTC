@@ -36,7 +36,11 @@ import {
 export const adminRole = pgEnum("admin_role", ["admin"]);
 /** Article workflow uses all four; other content uses draft/published (archived = hidden but kept). */
 export const contentStatus = pgEnum("content_status", ["draft", "pending", "published", "archived"]);
-export const mediaStorage = pgEnum("media_storage", ["static", "local", "blob"]);
+/**
+ * Where a media file is stored. `blob` (Vercel Blob) is retired and unused: it was replaced by `supabase` before any
+ * production use, and is kept only so that the migration adding `supabase` is purely additive.
+ */
+export const mediaStorage = pgEnum("media_storage", ["static", "local", "blob", "supabase"]);
 export const inboxStatus = pgEnum("inbox_status", ["unread", "read", "archived"]);
 /** Email delivery, kept separate from storage: an enquiry can be stored while its email failed. */
 export const deliveryStatus = pgEnum("delivery_status", ["pending", "sent", "failed", "not_configured"]);
@@ -123,9 +127,9 @@ export const mediaAssets = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     /** static: shipped in public/ (the 29 original images); local: development uploads; blob: Vercel Blob. */
     storage: mediaStorage("storage").notNull(),
-    /** Path under public/ (static), path under the local media directory, or the Blob pathname. */
+    /** Path under public/ (static), path under the local media directory, or the object path in the Supabase bucket. */
     storageKey: text("storage_key").notNull(),
-    /** URL used by the site (e.g. /images/team/dr-saida-salim.jpeg or the Blob URL). */
+    /** URL used by the site (e.g. /images/team/dr-saida-salim.jpeg, or the Supabase Storage public URL). */
     url: text("url").notNull(),
     filename: text("filename").notNull(),
     mimeType: text("mime_type").notNull(),

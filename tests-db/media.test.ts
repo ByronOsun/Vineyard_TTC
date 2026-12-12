@@ -25,10 +25,39 @@ vi.mock("next/headers", () => ({
   draftMode: async () => ({ isEnabled: false, enable: () => {}, disable: () => {} }),
 }));
 vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<object>()), connection: async () => {} }));
-const blobCalls: { op: string; args: unknown[] }[] = [];
-vi.mock("@vercel/blob", () => ({
-  put: async (...args: unknown[]) => (blobCalls.push({ op: "put", args }), { url: `https://abc.public.blob.vercel-storage.com/${String(args[0])}` }),
-  del: async (...args: unknown[]) => void blobCalls.push({ op: "del", args }),
+// Supabase Storage is never called for real: a fake StorageClient records every call and can be told to fail.
+const supa = vi.hoisted(() => ({
+  calls: [] as { op: string; url?: string; headers?: Record<string, string>; bucket?: string; args: unknown[] }[],
+  objects: new Set<string>(),
+  failNext: null as null | "upload" | "remove",
+}));
+vi.mock("@supabase/storage-js", () => ({
+  StorageClient: class {
+    constructor(
+      private url: string,
+      private headers: Record<string, string>,
+    ) {
+      supa.calls.push({ op: "client", url, headers, args: [] });
+    }
+    from(bucket: string) {
+      const url = this.url;
+      return {
+        upload: async (path: string, body: unknown, options: unknown) => {
+          supa.calls.push({ op: "upload", bucket, args: [path, body, options] });
+          if (supa.failNext === "upload") return (supa.failNext = null), { data: null, error: { name: "StorageApiError", statusCode: "403", message: "new row violates row-level security policy" } };
+          supa.objects.add(`${bucket}/${path}`);
+          return { data: { id: "1", path, fullPath: `${bucket}/${path}` }, error: null };
+        },
+        getPublicUrl: (path: string) => ({ data: { publicUrl: `${url}/object/public/${bucket}/${path}` } }),
+        remove: async (paths: string[]) => {
+          supa.calls.push({ op: "remove", bucket, args: [paths] });
+          if (supa.failNext === "remove") return (supa.failNext = null), { data: null, error: { name: "StorageApiError", statusCode: "500", message: "internal error" } };
+          for (const p of paths) supa.objects.delete(`${bucket}/${p}`);
+          return { data: [], error: null };
+        },
+      };
+    }
+  },
 }));
 vi.mock("next/cache", async (importOriginal) => ({ ...(await importOriginal<object>()), updateTag: (tag: string) => void refreshed.push(tag) }));
 
@@ -200,33 +229,112 @@ describe("replacing and describing", () => {
   });
 });
 
-describe("Vercel Blob storage", () => {
-  it("uploads publicly with the server token, and refuses when no token is configured", async () => {
-    const { uploadMediaAction } = await actions();
-    process.env.MEDIA_STORAGE = "blob";
-    const token = process.env.BLOB_READ_WRITE_TOKEN;
+describe("Supabase Storage (production storage, mocked)", () => {
+  // A fake legacy service_role JWT (never real): sent as apikey and Authorization.
+  const KEY = "eyJmYWtlIjoibGVnYWN5In0.eyJyb2xlIjoidGVzdCJ9.not-a-real-signature_0123456789";
+  const supabaseEnv = { MEDIA_STORAGE: "supabase", SUPABASE_URL: "https://abcdefghijklmnop.supabase.co", SUPABASE_STORAGE_BUCKET: "vineyard-media", SUPABASE_SERVICE_ROLE_KEY: KEY };
+  const withEnv = async (env: Record<string, string | undefined>, fn: () => Promise<void>) => {
+    const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+    for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
     try {
-      delete process.env.BLOB_READ_WRITE_TOKEN;
-      const img = await photo(32, 32, { r: 77, g: 0, b: 77 }).jpeg().toBuffer();
-      expect(await uploadMediaAction(idle, fileForm({ alt: "Blob" }, img, "b.jpg"))).toMatchObject({ status: "error", message: expect.stringMatching(/not configured/) });
-      process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test_token";
-      const r = await uploadMediaAction(idle, fileForm({ alt: "Blob" }, img, "b.jpg"));
-      expect(r).toMatchObject({ status: "success" });
-      const put = blobCalls.find((c) => c.op === "put")!;
-      expect(put.args[0]).toMatch(/^uploads\/\d{4}\/\d{2}\/b-[0-9a-f]{10}\.jpg$/);
-      expect(put.args[2]).toMatchObject({ access: "public", contentType: "image/jpeg", token: "vercel_blob_rw_test_token", allowOverwrite: false });
-      const [row] = await db.select().from(t.mediaAssets).where(eq(t.mediaAssets.id, r.media!.id));
-      expect(row).toMatchObject({ storage: "blob", url: expect.stringMatching(/^https:\/\/abc\.public\.blob\.vercel-storage\.com\/uploads\//) });
-      // The token never reaches the browser or the database.
-      expect(JSON.stringify(r)).not.toContain("vercel_blob_rw_test_token");
-      expect(JSON.stringify(row)).not.toContain("vercel_blob_rw_test_token");
-      expect(await (await actions()).deleteMediaAction(idle, form({ id: row.id }))).toMatchObject({ status: "success" });
-      expect(blobCalls.find((c) => c.op === "del")?.args[0]).toBe(row.url);
+      await fn();
     } finally {
-      process.env.MEDIA_STORAGE = "local";
-      if (token === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
-      else process.env.BLOB_READ_WRITE_TOKEN = token;
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
     }
+  };
+  const img = (r: number) => photo(32, 32, { r, g: 5, b: 99 }).jpeg().toBuffer();
+
+  it("refuses uploads when any setting is missing or MEDIA_STORAGE is not supported, storing nothing", async () => {
+    const { uploadMediaAction } = await actions();
+    const before = (await db.select().from(t.mediaAssets)).length;
+    for (const missing of ["SUPABASE_URL", "SUPABASE_STORAGE_BUCKET", "SUPABASE_SERVICE_ROLE_KEY"])
+      await withEnv({ ...supabaseEnv, [missing]: undefined }, async () => {
+        expect(await uploadMediaAction(idle, fileForm({ alt: "x" }, await img(10), "a.jpg"))).toMatchObject({ status: "error", message: expect.stringMatching(/not configured/) });
+      });
+    await withEnv({ ...supabaseEnv, SUPABASE_URL: "http://insecure.example" }, async () => {
+      expect(await uploadMediaAction(idle, fileForm({ alt: "x" }, await img(11), "a.jpg"))).toMatchObject({ status: "error", message: expect.stringMatching(/not configured/) });
+    });
+    await withEnv({ MEDIA_STORAGE: "blob" }, async () => {
+      expect(await uploadMediaAction(idle, fileForm({ alt: "x" }, await img(12), "a.jpg"))).toMatchObject({ status: "error", message: expect.stringMatching(/not configured/) });
+    });
+    expect((await db.select().from(t.mediaAssets)).length).toBe(before);
+    expect(supa.calls.filter((c) => c.op === "upload")).toHaveLength(0);
+  });
+
+  it("uploads the cleaned image to the public bucket with the server key, records it, and deletes it", async () => {
+    await withEnv(supabaseEnv, async () => {
+      const { uploadMediaAction, deleteMediaAction } = await actions();
+      supa.calls.length = 0;
+      const r = await uploadMediaAction(idle, fileForm({ alt: "Supabase image", folder: "team" }, await img(20), "Team Photo.JPG"));
+      expect(r).toMatchObject({ status: "success" });
+      const client = supa.calls.find((c) => c.op === "client")!;
+      expect(client.url).toBe("https://abcdefghijklmnop.supabase.co/storage/v1");
+      expect(client.headers).toEqual({ apikey: KEY, Authorization: `Bearer ${KEY}` });
+      const up = supa.calls.find((c) => c.op === "upload")!;
+      expect(up.bucket).toBe("vineyard-media");
+      expect(up.args[0]).toMatch(/^uploads\/\d{4}\/\d{2}\/team-photo-[0-9a-f]{10}\.jpg$/);
+      expect(up.args[2]).toEqual({ contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+      // What is stored is the Sharp-processed image (no EXIF), not the original bytes.
+      expect((await sharp(up.args[1] as Buffer).metadata()).exif).toBeUndefined();
+      const [row] = await db.select().from(t.mediaAssets).where(eq(t.mediaAssets.id, r.media!.id));
+      expect(row).toMatchObject({ storage: "supabase", storageKey: up.args[0], url: `https://abcdefghijklmnop.supabase.co/storage/v1/object/public/vineyard-media/${up.args[0] as string}`, mimeType: "image/jpeg", width: 32, height: 32 });
+      // The key never reaches the browser or the database.
+      expect(JSON.stringify(r)).not.toContain(KEY);
+      expect(JSON.stringify(row)).not.toContain(KEY);
+      expect(await deleteMediaAction(idle, form({ id: row.id }))).toMatchObject({ status: "success" });
+      expect(supa.calls.find((c) => c.op === "remove")?.args[0]).toEqual([row.storageKey]);
+      expect(supa.objects.has(`vineyard-media/${row.storageKey}`)).toBe(false);
+    });
+  });
+
+  it("an upload refused by Supabase stores no record and does not leak the key", async () => {
+    await withEnv(supabaseEnv, async () => {
+      const { uploadMediaAction } = await actions();
+      const before = (await db.select().from(t.mediaAssets)).length;
+      const logged: string[] = [];
+      const spy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => void logged.push(a.map(String).join(" ")));
+      supa.failNext = "upload";
+      const r = await uploadMediaAction(idle, fileForm({ alt: "x" }, await img(30), "c.jpg"));
+      spy.mockRestore();
+      expect(r).toMatchObject({ status: "error", message: "The image could not be stored. Nothing was changed; please try again." });
+      expect((await db.select().from(t.mediaAssets)).length).toBe(before);
+      expect(logged.join("\n")).toMatch(/Supabase upload failed: StorageApiError 403/);
+      expect(logged.join("\n")).not.toContain(KEY);
+    });
+  });
+
+  it("replacing a Supabase image stores the new file and removes the old one", async () => {
+    await withEnv(supabaseEnv, async () => {
+      const { uploadMediaAction, replaceMediaAction, deleteMediaAction } = await actions();
+      const r = await uploadMediaAction(idle, fileForm({ alt: "Old" }, await img(40), "old.jpg"));
+      const [old] = await db.select().from(t.mediaAssets).where(eq(t.mediaAssets.id, r.media!.id));
+      supa.calls.length = 0;
+      const next = await photo(48, 24, { r: 41, g: 5, b: 99 }).png().toBuffer();
+      expect(await replaceMediaAction(idle, fileForm({ id: old.id }, next, "new.png", "image/png"))).toMatchObject({ status: "success" });
+      const [after] = await db.select().from(t.mediaAssets).where(eq(t.mediaAssets.id, old.id));
+      expect(after).toMatchObject({ storage: "supabase", mimeType: "image/png", width: 48, height: 24 });
+      expect(after.storageKey).not.toBe(old.storageKey);
+      expect(supa.calls.find((c) => c.op === "remove")?.args[0]).toEqual([old.storageKey]);
+      expect(supa.objects.has(`vineyard-media/${after.storageKey}`)).toBe(true);
+      expect(await deleteMediaAction(idle, form({ id: old.id }))).toMatchObject({ status: "success" });
+    });
+  });
+
+  it("a failed deletion in Supabase still removes the unused record, and is logged without the key", async () => {
+    await withEnv(supabaseEnv, async () => {
+      const { uploadMediaAction, deleteMediaAction } = await actions();
+      const r = await uploadMediaAction(idle, fileForm({ alt: "Doomed" }, await img(50), "d.jpg"));
+      const logged: string[] = [];
+      const spy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => void logged.push(a.map(String).join(" ")));
+      supa.failNext = "remove";
+      expect(await deleteMediaAction(idle, form({ id: r.media!.id }))).toMatchObject({ status: "success" });
+      spy.mockRestore();
+      expect(await db.select().from(t.mediaAssets).where(eq(t.mediaAssets.id, r.media!.id))).toHaveLength(0);
+      expect(logged.join("\n")).toMatch(/file not removed: Supabase delete failed: StorageApiError 500/);
+      expect(logged.join("\n")).not.toContain(KEY);
+    });
   });
 });
 

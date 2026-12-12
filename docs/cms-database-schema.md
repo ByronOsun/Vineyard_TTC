@@ -18,7 +18,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 - **Validation:** JSON columns (`page_sections.data`, `site_settings.value`, book `quote`/`overview`/`formats`,
   article `body`) are validated by the schemas in [`lib/cms/schemas.ts`](../lib/cms/schemas.ts) before every write.
   Required text can never be saved empty.
-- **Secrets:** no table holds infrastructure credentials (Resend, Blob, database). Passwords are stored only as
+- **Secrets:** no table holds infrastructure credentials (Resend, Supabase Storage, database). Passwords are stored only as
   scrypt hashes; session tokens only as SHA-256 hashes.
 
 ## Enumerations
@@ -27,7 +27,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 |---|---|
 | `admin_role` | `admin` (one role, full access; owner decision 2026-12-11) |
 | `content_status` | `draft`, `pending`, `published`, `archived`. `pending` (awaiting approval) is unused since the single-role decision removed the approval step; it is kept rather than recreating the type in a migration |
-| `media_storage` | `static` (shipped in `public/`), `local` (development uploads), `blob` (Vercel Blob) |
+| `media_storage` | `static` (shipped in `public/`), `local` (development uploads), `supabase` (Supabase Storage, production), `blob` (retired Vercel Blob: unused, kept so that adding `supabase` was purely additive) |
 | `inbox_status` | `unread`, `read`, `archived` |
 | `delivery_status` | `pending`, `sent`, `failed`, `not_configured` |
 | `nav_menu` | `main` (header bar and dropdowns), `footer` (Quick Links), `landing` (home-screen menu) |
@@ -97,6 +97,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 | [`drizzle/0001_admin_must_change_password.sql`](../drizzle/0001_admin_must_change_password.sql) | `admin_users.must_change_password` (Stage 2) |
 | [`drizzle/0002_single_admin_role.sql`](../drizzle/0002_single_admin_role.sql) | One role: existing accounts become `admin`, then `admin_role` is recreated with that single value |
 | [`drizzle/0003_inbox_submission_keys.sql`](../drizzle/0003_inbox_submission_keys.sql) | Adds the nullable `submission_key` column and a unique index to `contact_enquiries` and `book_orders` (additive; no existing data changes) |
+| [`drizzle/0004_media_storage_supabase.sql`](../drizzle/0004_media_storage_supabase.sql) | Adds the value `supabase` to `media_storage` (`ALTER TYPE … ADD VALUE`; additive, no data changes). Needed because each media record's `storage` decides where its file is removed from |
 
 To change the schema: edit `lib/db/schema.ts`, run `npm run db:generate -- --name <change>`, review the SQL, commit it,
 and apply it locally with `npm run db:migrate`. Production follows the procedure in [cms-deployment.md](cms-deployment.md).

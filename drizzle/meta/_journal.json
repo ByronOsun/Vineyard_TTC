@@ -29,6 +29,13 @@
       "when": 1797075897433,
       "tag": "0003_inbox_submission_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797092132511,
+      "tag": "0004_media_storage_supabase",
+      "breakpoints": true
     }
   ]
 }

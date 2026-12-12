@@ -22,7 +22,7 @@ function organizationJsonLd(settings: SiteSettings) {
     "@type": "Organization",
     name: settings.organisation.name,
     url: site.url,
-    // Site paths become absolute; uploaded images (Blob) already have a full URL.
+    // Site paths become absolute; uploaded images (Supabase Storage) already have a full URL.
     logo: settings.logo.src.startsWith("/") ? `${site.url}${settings.logo.src}` : settings.logo.src,
     email: settings.contact.email,
     telephone: settings.contact.phoneHref.replace("tel:", ""),

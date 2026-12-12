@@ -22,12 +22,12 @@
     "@fortawesome/free-brands-svg-icons": "^6.7.2",
     "@fortawesome/free-regular-svg-icons": "^6.7.2",
     "@fortawesome/free-solid-svg-icons": "^6.7.2",
+    "@supabase/storage-js": "^2.120.0",
     "@tiptap/extension-image": "^3.35.2",
     "@tiptap/extension-text-align": "^3.35.2",
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
-    "@vercel/blob": "^2.9.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.0",
     "postgres": "^4.3.0",
@@ -54,10 +54,5 @@
     "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
-  },
-  "overrides": {
-    "@vercel/cli-config": {
-      "zod": "^4.6.6"
-    }
   }
 }

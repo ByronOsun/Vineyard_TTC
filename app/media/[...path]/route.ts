@@ -2,7 +2,7 @@ import { isStorageKey, readLocalFile, storageKind } from "@/lib/media/storage";
 
 /**
  * Serves images uploaded with local storage (development: files under .media/). Only keys the CMS creates are
- * served (uploads/yyyy/mm/name.ext, image extensions only); with Blob storage this route always answers 404.
+ * served (uploads/yyyy/mm/name.ext, image extensions only); with Supabase Storage (or any other setting) this route always answers 404.
  * The files were re-encoded by Sharp on upload, so they are plain images; they are still sent with nosniff and a
  * sandboxing CSP.
  */

@@ -11,7 +11,7 @@ import { getDatabase } from "@/lib/db";
 import * as t from "@/lib/db/schema";
 import { MAX_UPLOAD_BYTES, MediaError, prepareImage, storageKeyFor } from "./process";
 import { findMediaReferences } from "./references";
-import { putFile, removeFile, storageKind } from "./storage";
+import { putFile, removeFile, requireStorageKind, type StorageKind } from "./storage";
 
 z.config({ jitless: true });
 
@@ -54,7 +54,7 @@ async function fileFrom(form: FormData): Promise<{ name: string; bytes: Buffer }
 export async function uploadMediaAction(_prev: UploadState, form: FormData): Promise<UploadState> {
   const auth = await authorise("media.upload");
   if (!auth.ok) return auth.state;
-  let stored: { kind: ReturnType<typeof storageKind>; key: string; url: string } | undefined;
+  let stored: { kind: StorageKind; key: string; url: string } | undefined;
   try {
     const input = { alt: alt.parse(form.get("alt") ?? ""), folder: folder.parse(form.get("folder") ?? "") };
     const { name, bytes } = await fileFrom(form);
@@ -62,7 +62,7 @@ export async function uploadMediaAction(_prev: UploadState, form: FormData): Pro
     const db = getDatabase();
     const [same] = await db.select().from(t.mediaAssets).where(eq(t.mediaAssets.sha256, image.sha256)).limit(1);
     if (same) throw new MediaError(`This image is already in the library as “${same.filename}”.`);
-    const kind = storageKind();
+    const kind = requireStorageKind();
     const key = storageKeyFor(name, image.ext);
     const url = await putFile(kind, key, image.bytes, image.mime);
     stored = { kind, key, url };
@@ -111,7 +111,7 @@ export async function updateMediaAction(_prev: FormState, form: FormData): Promi
 export async function replaceMediaAction(_prev: FormState, form: FormData): Promise<FormState> {
   const auth = await authorise("media.upload");
   if (!auth.ok) return auth.state;
-  let stored: { kind: ReturnType<typeof storageKind>; key: string; url: string } | undefined;
+  let stored: { kind: StorageKind; key: string; url: string } | undefined;
   try {
     const id = z.uuid().parse(form.get("id"));
     const db = getDatabase();
@@ -120,7 +120,7 @@ export async function replaceMediaAction(_prev: FormState, form: FormData): Prom
     const { name, bytes } = await fileFrom(form);
     const image = await prepareImage(bytes);
     if (image.sha256 === old.sha256) throw new MediaError("That is the same image; nothing to replace.");
-    const kind = storageKind();
+    const kind = requireStorageKind();
     const key = storageKeyFor(name, image.ext);
     const url = await putFile(kind, key, image.bytes, image.mime);
     stored = { kind, key, url };

@@ -301,3 +301,44 @@ afterwards.)
 | Session protection | `tests-db/auth.test.ts` (hashed tokens, expiry, revocation), Stage 9 cookie check |
 | Input validation | `tests-db/security.test.ts`, the schema tests in every stage, `tests/contact.test.ts`, `tests/orders.test.ts` |
 | TypeScript, ESLint, unit, integration, production build | Final result above |
+
+## Storage change: Vercel Blob → Supabase Storage
+
+Production media storage moved from Vercel Blob (never used in production) to a public Supabase Storage bucket
+(`MEDIA_STORAGE=supabase`; storage only, the database stays Neon). The Stage 7 and Stage 9 results above that mention
+Blob are kept as the record of that time; this section supersedes them for storage.
+
+- **Supabase is always mocked**: no test talks to a real project or bucket.
+- 18 unit tests (`tests/supabase-storage.test.ts`): settings are accepted only as an `https` project URL with no path
+  and a valid bucket name; `next.config.ts` allows exactly that host and the bucket's public `uploads/` path for
+  images and in the CSP, and nothing when unconfigured; `MEDIA_STORAGE` maps `local`/unset and `supabase`, and refuses
+  anything else (including `blob`); local storage is refused on Vercel; an upload uses the server key in the
+  `apikey` and `Authorization` headers, `upsert: false` and a one-year cache, and returns the bucket's public URL;
+  keys the CMS did not generate (`..`, other folders or types) are refused before Supabase is contacted; a missing
+  setting is named in the log, never its value; failed uploads and deletions show plain messages and log the
+  provider error with the key redacted; an unexpected public URL is refused and the upload removed; the
+  service-role key is read in exactly one source file, which is server-only, never through `NEXT_PUBLIC_`, and no
+  client component imports the adapter, the storage module or the SDK. **Checked by mutation:** with the key
+  redaction removed, both leak tests fail.
+- **Key formats** (5 of the 18): a legacy `service_role` JWT (`eyJ…`) is sent on `apikey` and
+  `Authorization: Bearer`; a new secret key (`sb_secret_…`) only on `apikey` (Supabase does not accept it as a
+  Bearer token), with upload and delete unchanged; neither format appears in logs or errors when Supabase fails;
+  seven malformed or wrong keys (a publishable key, a short or spaced `sb_secret_`, a pasted `Bearer …` value, a
+  two-part `eyJ`, an unrelated string, a key with a newline) are refused before Supabase is contacted, and the log
+  names the problem without the value. **Checked by mutation:** sending `Authorization` with a secret key fails two
+  tests.
+- 5 database tests (`tests-db/media.test.ts`, replacing the Blob test): uploads are refused, with nothing stored,
+  when any setting is missing, the URL is not `https`, or `MEDIA_STORAGE=blob`; an upload stores the Sharp-processed
+  image (no EXIF) in the bucket, records `storage = supabase` with the object path and public URL, and the key
+  appears in neither the response nor the database; deletion removes the object; a refused upload stores no record
+  and the log has no key; replacing stores the new object and removes the old one; a failed removal still deletes the
+  unused record and is logged without the key.
+- `tests/media-route.test.ts`: the local media route answers 404 when storage is `supabase` (or `blob`).
+- Totals: 231 unit tests and 131 database tests pass; lint and type checks are clean; the production build succeeds;
+  `npm audit --omit=dev`: 0 vulnerabilities.
+- **Build with Supabase settings** (placeholder public URL and bucket, no key): succeeds; the built image allowlist
+  is exactly that host and `/storage/v1/object/public/<bucket>/uploads/…`; no browser bundle contains
+  `SUPABASE_SERVICE_ROLE_KEY`, `service_role`, `StorageClient`, `@supabase` or the project host.
+- **Public pages** (normal build, `next start`): all addresses answer 200; with Supabase unconfigured the CSP allows no
+  external image host; compared with the pre-CMS captures, 17 of 18 are pixel-identical and all 18 textually
+  identical (mobile About: the known 0.26% animation artefact).

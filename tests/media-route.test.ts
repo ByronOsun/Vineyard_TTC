@@ -28,11 +28,13 @@ describe("local media route", () => {
     expect(r.headers.get("content-security-policy")).toContain("sandbox");
   });
 
-  it("refuses anything else: other files, traversal, other types, missing files, and Blob mode", async () => {
+  it("refuses anything else: other files, traversal, other types, missing files, and when storage is not local", async () => {
     for (const segments of [["secret.txt"], ["uploads", "..", "secret.txt"], ["uploads", "2026", "12", "..", "..", "..", "secret.txt"], ["..", "..", "etc", "passwd"], ["uploads", "2026", "12", "photo-abc.svg"], ["uploads", "2026", "12", "PHOTO.jpg"], ["uploads", "2026", "12", "missing.jpg"]])
       expect((await get(...segments)).status, segments.join("/")).toBe(404);
-    process.env.MEDIA_STORAGE = "blob";
-    expect((await get("uploads", "2026", "12", "photo-abc.jpg")).status).toBe(404);
+    for (const mode of ["supabase", "blob"]) {
+      process.env.MEDIA_STORAGE = mode;
+      expect((await get("uploads", "2026", "12", "photo-abc.jpg")).status, mode).toBe(404);
+    }
     process.env.MEDIA_STORAGE = "local";
   });
 });

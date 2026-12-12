@@ -21,7 +21,7 @@ export default function MediaLibraryPage() {
           <>
             <PageHeader
               title="Media Library"
-              description={`Images used on the website. New uploads are stored ${storageKind() === "blob" ? "in Vercel Blob" : "locally (development storage)"}; the original site images stay part of the site's files.`}
+              description={`Images used on the website. New uploads are stored ${storageKind() === "supabase" ? "in Supabase Storage" : storageKind() === "unsupported" ? "nowhere yet (storage is not configured)" : "locally (development storage)"}; the original site images stay part of the site's files.`}
               crumbs={["Media Library"]}
             />
             <div className="mb-8">

@@ -1,6 +1,14 @@
 import type { NextConfig } from "next";
+import { supabasePublicConfig } from "./lib/media/supabase-config";
 
 const isDev = process.env.NODE_ENV === "development";
+
+/**
+ * Images uploaded in the CMS are served from the Supabase Storage bucket in production (MEDIA_STORAGE=supabase). Only
+ * that project's host, and only the bucket's public uploads/ path, is allowed; nothing is allowed when SUPABASE_URL
+ * and SUPABASE_STORAGE_BUCKET are not set (local uploads are served from this site under /media/).
+ */
+const supabase = supabasePublicConfig();
 
 /**
  * Content Security Policy without nonces (Next.js guide "content-security-policy", section "Without Nonces"):
@@ -12,8 +20,8 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  // Uploaded images are served from Vercel Blob in production (article texts show them directly).
-  "img-src 'self' blob: data: https://*.public.blob.vercel-storage.com",
+  // Uploaded images come from the Supabase Storage bucket in production (article texts show them directly).
+  `img-src 'self' blob: data:${supabase ? ` ${supabase.origin}` : ""}`,
   "font-src 'self'",
   "connect-src 'self'",
   "object-src 'none'",
@@ -57,8 +65,8 @@ const nextConfig: NextConfig = {
     // Next 16 requires an explicit allowlist. 90 is used for photographs so originals are not visibly recompressed.
     qualities: [75, 90],
     formats: ["image/avif", "image/webp"],
-    // Images uploaded in the CMS (Stage 7): Vercel Blob in production; /media/uploads/ with local storage.
-    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/uploads/**", search: "" }],
+    // Images uploaded in the CMS: the Supabase Storage bucket in production; /media/uploads/ with local storage.
+    remotePatterns: supabase ? [{ protocol: "https", hostname: supabase.hostname, port: supabase.port, pathname: `${supabase.publicPrefix}**`, search: "" }] : [],
   },
   experimental: {
     // Media uploads go through a Server Action: up to 4 MB images (Vercel's request limit is 4.5 MB).

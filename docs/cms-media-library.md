@@ -30,15 +30,52 @@ The browser warns about a wrong type or an oversized file before uploading; the 
 
 | `MEDIA_STORAGE` | Where uploads go | Served by |
 |---|---|---|
-| `local` (development) | the project's `.media/` folder (gitignored; `MEDIA_LOCAL_DIR` can point elsewhere, e.g. in tests) | [`app/media/[...path]/route.ts`](../app/media/[...path]/route.ts): only keys of the form above, image types only, `nosniff`, a sandboxing Content-Security-Policy; 404 for anything else, including `..` |
-| `blob` (production) | Vercel Blob, public read, no overwriting, using `BLOB_READ_WRITE_TOKEN` | Vercel Blob (`https://*.public.blob.vercel-storage.com/uploads/…`), allowed in `next.config.ts` for optimised images and in the CSP |
+| `local` (development; also when unset) | the project's `.media/` folder (gitignored; `MEDIA_LOCAL_DIR` can point elsewhere, e.g. in tests) | [`app/media/[...path]/route.ts`](../app/media/[...path]/route.ts): only keys of the form above, image types only, `nosniff`, a sandboxing Content-Security-Policy; 404 for anything else, including `..` |
+| `supabase` (production) | a **public Supabase Storage bucket** (`SUPABASE_STORAGE_BUCKET`), written by this server only ([`lib/media/supabase.ts`](../lib/media/supabase.ts)) | Supabase's public URLs (`<SUPABASE_URL>/storage/v1/object/public/<bucket>/uploads/…`); `next.config.ts` allows exactly that host and path for optimised images and in the Content-Security-Policy |
+| anything else (including the retired `blob`) | nowhere: uploads are refused with "Uploads are not configured on this server" | — |
 
-- The token is read on the server only. It is never shown in the CMS, sent to the browser or stored in the database.
-  Without it, uploads are refused with a clear message.
+Supabase provides **object storage only**; the database stays Neon PostgreSQL (Drizzle).
+
+### Supabase Storage in detail
+
+- **Settings** (production environment): `SUPABASE_URL` (the project URL, `https://<project-ref>.supabase.co`, no
+  path), `SUPABASE_STORAGE_BUCKET` (the bucket name) and `SUPABASE_SERVICE_ROLE_KEY` (secret: a new `sb_secret_…` key,
+  sent on the `apikey` header only, or a legacy `service_role` JWT `eyJ…`, sent on `apikey` and
+  `Authorization: Bearer`; any other format, including a publishable key, is refused). If any is missing or
+  invalid, uploads are refused with a plain message, and the server log names the missing setting (never a value).
+- **The bucket's allowed MIME types**, if restricted, must include all four formats the CMS accepts (`image/jpeg`,
+  `image/png`, `image/webp`, `image/avif`); otherwise Supabase refuses those uploads.
+- **The bucket is created by hand** in the Supabase dashboard and must be **public** (images are shown to every
+  visitor). Public means *readable* by anyone; nobody can write to it except with the service-role key, which only
+  this server holds. No write policies for the `anon` or `authenticated` roles are needed or wanted. Setup steps:
+  [cms-deployment.md](cms-deployment.md), step 3.
+- **The service-role key is used only on the server**, in one server-only file
+  ([`lib/media/supabase.ts`](../lib/media/supabase.ts)): never in a `NEXT_PUBLIC_` variable, never sent to the
+  browser, never stored in the database, never in an error message, log or response (provider errors are logged
+  with the key redacted). A test checks that no other source file reads it and that no client component imports the
+  adapter, and the build is checked for the key's name in browser bundles.
+- **Uploads** go only through the CMS: the upload, replace and delete actions check the administrator's session on
+  the server (as for every action), then Sharp validates and re-encodes the image as before, and the adapter stores
+  it at its generated key with its content type, a one-year cache (`cacheControl: 31536000`) and **no overwriting**
+  (`upsert: false`). The record stores `storage = supabase`, the object path and the public URL. The public URL must
+  start with the configured project and bucket path, or the upload is removed and refused.
+- **Keys** are only the ones the CMS generates (`uploads/yyyy/mm/name-random.ext`); any other path (for example with
+  `..`) is refused before Supabase is contacted.
+- **Deleting** an image removes the object from the bucket after its record. **Replacing** stores the new object,
+  updates the record, then removes the old object (unless an earlier version still refers to its address). If
+  Supabase refuses a removal, the change in the CMS still completes and the failure is logged
+  (`[media] file not removed: Supabase delete failed: …`); the leftover object can be deleted in the Supabase
+  dashboard.
+- **Failures** never leave a half-made record: if Supabase refuses an upload, nothing is saved; if saving the record
+  fails after an upload, the object is removed again.
+
+### General
+
 - With `local` storage on Vercel, uploads are refused (the server's disk is read-only).
 - **The 29 original images stay in `public/`** at their original paths (`storage = static`). They are never copied
-  or uploaded anywhere, and never deleted from disk.
-- If storing the file succeeds but saving its record fails, the stored file is removed again (no orphans).
+  or uploaded anywhere (not to Supabase either), and never deleted from disk.
+- Vercel Blob, used during development before any production use, is retired: no record uses it, and
+  `media_storage` keeps its `blob` value only so that the migration adding `supabase` is purely additive.
 
 ## Where used, delete and replace
 
@@ -62,5 +99,6 @@ The browser warns about a wrong type or an oversized file before uploading; the 
 
 ## Tests
 
-`tests-db/media.test.ts` (9) and `tests/media-route.test.ts` (2); details in
-[cms-testing-report.md](cms-testing-report.md#stage-7--media-library).
+`tests-db/media.test.ts` (13), `tests/media-route.test.ts` (2) and `tests/supabase-storage.test.ts` (18; Supabase
+is always mocked); details in [cms-testing-report.md](cms-testing-report.md#stage-7--media-library) and
+[the storage change](cms-testing-report.md#storage-change-vercel-blob--supabase-storage).

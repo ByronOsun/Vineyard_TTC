@@ -32,6 +32,20 @@ npm run test:db          # database integration tests (separate vineyard_cms_tes
 `.env.local` needs `DATABASE_URL` and `DATABASE_URL_TEST` (values in `.env.example`, matching `compose.yaml`).
 `CMS_SECRET` is recommended locally too (otherwise a random value is used per process, which resets the IP hashes).
 
+> **Warning: keep local development off the Neon production database.**
+>
+> - The Neon project's connection variables (`DATABASE_URL`, pooled, and `DATABASE_URL_UNPOOLED`, direct) are kept
+>   in **`.env.neon`**. Next.js and the npm scripts never load that file; it is read only when you deliberately use
+>   its values, as in the production steps below.
+> - **`.env.local` must keep pointing at the local Docker database** (`127.0.0.1:5434`, as in `.env.example`).
+>   Everything local reads it: `npm run dev`, `npm run build`, the CMS scripts and the tests.
+> - **Do not run `neon env pull` or `neon init` in this repository** without first understanding their effects: both
+>   write the Neon branch's connection details into `.env.local`, replacing the local `DATABASE_URL` with the
+>   **production** database, so local runs would read and write live data. If it happens, put the local value back
+>   in `.env.local` before running anything else.
+> - **Never commit, share or paste `.env.neon`** (or its values) anywhere. Git ignores it (`.env*` in `.gitignore`);
+>   keep it readable by your user only (`chmod 600 .env.neon`).
+
 ## Safety rules built into the tooling
 
 - **Migrations never run during `next build` or a deployment.** `npm run build` is plain `next build`. Migrations

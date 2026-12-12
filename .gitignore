@@ -35,3 +35,4 @@ npm-debug.log*
 
 # CMS local media uploads (development storage driver)
 /.media/
+.neon

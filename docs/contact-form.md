@@ -1,6 +1,6 @@
 # Contact form: Resend integration
 
-**Status: built and tested locally with a fake mailer. End-to-end delivery has NOT been tested** because no Resend account, API key or verified sending domain is available yet. Until the test in [Go-live checklist](#go-live-checklist) passes, do not assume messages reach info@vineyardttc.co.ke.
+**Status: built and tested locally with a fake mailer. End-to-end delivery has NOT been tested** because no Resend account, API key or verified sending domain is available yet. Until the test in [Go-live checklist](#go-live-checklist) passes, do not assume emails reach info@vineyardttc.co.ke. Messages are not lost in the meantime: since CMS Stage 8, every valid submission is first **saved in the CMS database** (Contact Enquiries in `/admin`), and its email delivery is tracked separately on the saved message (sent / failed / not configured), with "Send the email again" in the inbox.
 
 **Stage 6 audit (4 December 2026):** the implementation was reviewed and retested (see [Stage 6 audit results](#stage-6-audit-results)). Email delivery is **still untested**: Resend configuration is pending, and no credentials were created or invented.
 
@@ -78,7 +78,7 @@ All variables are server-only (none starts with `NEXT_PUBLIC_`). Template: [`.en
 **Missing variables have the following effects:**
 
 - **No `CONTACT_FORM_SECRET` in production:** the server logs `CONTACT_FORM_SECRET must be set` and the form renders without a token, so every submission fails safely with the failure message. Implemented and tested in Stage 4: token verification returns `unconfigured` instead of throwing, and the page no longer crashes during render (it previously raised React error #441 in a production build).
-- **No `RESEND_API_KEY` or `RESEND_FROM_EMAIL`:** the server logs `[contact] send failed: Email is not configured…` and the visitor sees the failure message.
+- **No `RESEND_API_KEY` or `RESEND_FROM_EMAIL`:** the message is still saved in the CMS inbox, the visitor sees "Thank you for your email.", the inbox marks it "Email not configured", and the server logs `[contact] email not sent (message <id> is in the inbox): Email is not configured…`. The email can be sent from the inbox once Resend is configured. Only if the database is also unavailable does the visitor see the failure message (`[contact] send failed: …`), because the message could then not be kept anywhere.
 
 ## Remaining production requirements
 
@@ -136,12 +136,14 @@ These steps are DNS and production configuration changes. They were deliberately
 - header-injection stripping;
 - the token (valid, too fast, expired, forged, missing);
 - the rate limiter;
-- honeypot, invalid input, a valid message sent once, a duplicate key not resent, rate limiting, provider failure (never success), and retry after failure.
+- honeypot, invalid input, a valid message sent once, a duplicate key not resent, rate limiting, provider failure (never success when there is no inbox to keep the message), and retry after failure.
+
+`tests-db/inbox.test.ts` (CMS Stage 8) covers the saving path against a real database: the message is saved and its email status recorded (sent, failed with the reason, not configured); the visitor sees success when the message is saved even if the email fails; a repeated submission is stored and emailed once; with the database unavailable the form falls back to email alone; spam and invalid input are not stored.
 
 A browser run against `next start` was also done locally:
 
 - **Validation:** an empty submit and an invalid email each showed the original Joomla messages.
-- **Valid submit without Resend configured:** showed the failure message and kept the visitor's text.
+- **Valid submit without Resend configured:** at the time (before the CMS inbox existed) showed the failure message and kept the visitor's text. Since CMS Stage 8 the message is saved and the visitor sees "Thank you for your email." (browser run recorded in [cms-testing-report.md](cms-testing-report.md#stage-8--inbox-and-dashboard)).
 
 No email was sent.
 
@@ -158,9 +160,9 @@ Reviewed in code and retested in Chrome, Edge and Firefox against the production
 | Minimum completion time (3 s) | Unit tests | A token younger than 3 s is rejected with "Please wait a moment…"; an expired or forged token is rejected |
 | Rate limiting | Unit test | The third submission past a limit of 2 is refused; other clients are unaffected. Per-instance only (documented) |
 | Duplicate submission | Unit tests | The same idempotency key is not sent twice; after a failure the same key can be retried. The button is disabled while sending |
-| Missing environment variables | Browser (production build) and unit test | No `CONTACT_FORM_SECRET`: the page renders, the server logs the problem, and the submission shows the failure message. No Resend keys: the failure message is shown |
-| Provider failure | Unit test (mock provider returns an error) | Failure message; never success; the key is not remembered as delivered |
-| Success handling | Unit test with a mock provider that returns an id | "Thank you for your email." is shown only after the provider returns a message id (`submit.ts`, step 6) |
+| Missing environment variables | Browser (production build) and unit test | No `CONTACT_FORM_SECRET`: the page renders, the server logs the problem, and the submission shows the failure message (nothing is saved or sent). No Resend keys (updated for CMS Stage 8): the message is saved in the CMS inbox, marked "Email not configured", and the visitor sees "Thank you for your email."; without a database as well, the failure message is shown |
+| Provider failure | Unit test (mock provider returns an error); `tests-db/inbox.test.ts` | Updated for CMS Stage 8: the saved message records the failure and its reason, and the visitor sees success because the message is kept. Without the inbox (database unavailable): failure message, never success, and the key is not remembered as delivered |
+| Success handling | Unit tests; `tests-db/inbox.test.ts` | Updated for CMS Stage 8: "Thank you for your email." is shown only once the message is safely kept: saved in the inbox, or (database unavailable) accepted by the provider with a message id (`submit.ts`, steps 6–7) |
 | Header injection | Unit test | CR/LF removed from name, email and subject |
 | Client bundle | Build inspection and unit test | The browser receives only the field names and validation rules. Spam-check, token and mailer code are `server-only` (before Stage 6 a crypto polyfill was shipped by mistake; fixed) |
 | CSP compatibility | DevTools issues on `/contact` | Zod's `new Function` probe violated the new CSP; it now runs with `jitless: true` (fixed in Stage 6) |

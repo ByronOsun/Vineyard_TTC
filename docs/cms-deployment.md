@@ -40,7 +40,11 @@ npm run test:db          # database integration tests (separate vineyard_cms_tes
   run with `--production` **and** the matching confirmation variable set to the database name:
   `CMS_CONFIRM_PRODUCTION_MIGRATION`, `CMS_CONFIRM_PRODUCTION_IMPORT`, `CMS_CONFIRM_PRODUCTION_ADMIN`. Set these only
   in the shell for that one command, never in Vercel.
-- The import never overwrites existing records; it can be re-run to verify.
+- The import never overwrites an existing record. A normal (writing) import is for the **initial setup of an empty
+  database only**: it matches records by a natural key (position for slides and counters, name for team members, web
+  address for articles and books), so after go-live a normal re-import would recreate, **as published**, any source
+  item that an administrator has since deleted or renamed. To check a live database against the source, use
+  `--dry-run` only: it runs the same comparison, then rolls everything back.
 - There is no default administrator and no registration page; the first administrator is created interactively.
 
 ## Deployment checklist (for when it is approved)
@@ -57,25 +61,63 @@ Work through the steps in order. Tick each one only when its check passes.
 
 ### 2. Database (Neon)
 
-- [ ] Create the database: Vercel → Storage → Neon (or neon.tech), in a region close to the Vercel functions.
-- [ ] Copy the **pooled** connection string, with `sslmode=require`.
-- [ ] From your machine, with the production URL only in that shell, apply the migrations
-      (`drizzle/0000` … `0003`):
-      ```bash
-      DATABASE_URL='postgres://…-pooler….neon.tech/neondb?sslmode=require' \
-      CMS_CONFIRM_PRODUCTION_MIGRATION=neondb \
-      npm run db:migrate -- --production
-      ```
-- [ ] Import the site content once (same shell):
-      ```bash
-      CMS_CONFIRM_PRODUCTION_IMPORT=neondb npm run cms:import -- --production
-      ```
-      Check its summary: 0 errors, every record verified, 29 images mapped (as in
-      [cms-content-migration.md](cms-content-migration.md)).
-- [ ] Create a Neon branch, e.g. `after-import` (an instant copy to return to).
+- [ ] Create the database: Vercel → Storage → Neon (or neon.tech), in a region close to the Vercel functions. The
+      examples below assume the database is named `neondb` (Neon's default); use the real name everywhere it appears.
+- [ ] Note the two connection strings (Neon Console → **Connect**; the *Connection pooling* switch changes between them):
+      - **direct** (host `ep-….neon.tech`, no `-pooler`): for the one-off commands in this step and in step 6.
+        Neon recommends a direct connection for schema migrations, because its pooler runs PgBouncer in transaction
+        mode, which does not support session settings or session advisory locks
+        ([Neon: connection pooling](https://neon.com/docs/connect/connection-pooling));
+      - **pooled** (host `ep-…-pooler….neon.tech`): for the application, in step 4.
 
-For later migrations: create a Neon branch first, then migrate the same way. Each migration file runs in a
-transaction; restore from the branch if anything goes wrong.
+      Both include `sslmode=require` (Neon may also add `channel_binding=require`, which the database driver supports).
+      Never paste either string into a document, a commit, a chat or a command line that is saved in shell history.
+- [ ] In a terminal on your machine, in the project folder, load the **direct** string into a shell variable without
+      showing it (bash), and check it before using it:
+      ```bash
+      read -rs NEON_DIRECT_URL   # paste the direct connection string, then press Enter (nothing is shown)
+      echo "${NEON_DIRECT_URL##*@}" | cut -d/ -f1   # shows only the host: it must be your Neon endpoint, without -pooler
+      ```
+      Every command below receives this value explicitly as `DATABASE_URL`. A value given in the command takes
+      precedence over `.env.local`, which still points at the local database, so a command that omits it targets the
+      **local** database instead. Check the target every time: the migration prints
+      `Migrating REMOTE database "neondb" on ep-….neon.tech…` and the administrator command prints
+      `Create the first administrator in "neondb" on ep-….neon.tech` before doing anything; the import names its target
+      on the **Target** line of its report. Stop if any of them says `local` or `127.0.0.1`.
+- [ ] Apply the migrations (`drizzle/0000` … `0003`):
+      ```bash
+      DATABASE_URL="$NEON_DIRECT_URL" CMS_CONFIRM_PRODUCTION_MIGRATION=neondb npm run db:migrate -- --production
+      ```
+- [ ] Import the site content, **once**, into the new, empty database:
+      ```bash
+      DATABASE_URL="$NEON_DIRECT_URL" CMS_CONFIRM_PRODUCTION_IMPORT=neondb npm run cms:import -- --production
+      ```
+      Check the result in the report it writes, `docs/cms-content-migration.md`: **Target:** REMOTE database `neondb`
+      on `ep-….neon.tech`; **Total:** 140 imported, 140 verified, 0 mismatched; 29 images mapped; no errors. The
+      terminal shows the same per table and ends with `images 29, usages +34, mismatches 0, errors 0` (as in the local
+      run).
+
+      Do not run a normal import against this database again: after go-live it could recreate deleted or renamed
+      content as published (see "Safety rules" above). To re-check it later, add `--dry-run`, which changes nothing:
+      ```bash
+      DATABASE_URL="$NEON_DIRECT_URL" CMS_CONFIRM_PRODUCTION_IMPORT=neondb npm run cms:import -- --production --dry-run
+      ```
+- [ ] **The import rewrites `docs/cms-content-migration.md`** (a tracked file) with a report of the production run,
+      including the production database name and Neon host name (never the password). Review it, keep a copy outside
+      the repository if you want the record, then put the committed version back so production infrastructure
+      details are not committed:
+      ```bash
+      cp docs/cms-content-migration.md ~/vineyard-production-import-report.md   # optional: a private copy
+      git restore docs/cms-content-migration.md
+      git status                                                                 # must show no changes
+      ```
+      The same applies to every `--dry-run` against production.
+- [ ] Create a Neon branch, e.g. `after-import` (an instant copy to return to).
+- [ ] Keep the terminal open for step 6, or close it now and load `NEON_DIRECT_URL` again then. When finished:
+      `unset NEON_DIRECT_URL`.
+
+For later migrations: create a Neon branch first, then load the direct string and migrate the same way (never with the
+pooled string). Each migration file runs in a transaction; restore from the branch if anything goes wrong.
 
 ### 3. Media storage (Vercel Blob)
 
@@ -87,15 +129,27 @@ transaction; restore from the branch if anything goes wrong.
 
 | Variable | Value | Notes |
 |---|---|---|
-| `DATABASE_URL` | Neon pooled URL with `sslmode=require` | |
+| `DATABASE_URL` | Neon **pooled** URL (host with `-pooler`), with `sslmode=require` | Neon recommends pooled connections for serverless applications; the direct URL is only for the one-off commands in steps 2 and 6 |
 | `DATABASE_POOL_MAX` | `5` (or lower) | Few connections per function instance |
-| `CMS_SECRET` | 32+ random characters | Hashes IP addresses (login limits, activity log, inbox). Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-| `CONTACT_FORM_SECRET` | 32+ random characters, different from `CMS_SECRET` | Signs the contact and checkout form tokens |
+| `CMS_SECRET` | A **new** random value (see below) | Hashes IP addresses (login limits, activity log, inbox) |
+| `CONTACT_FORM_SECRET` | A **different new** random value (see below) | Signs the contact and checkout form tokens |
 | `MEDIA_STORAGE` | `blob` | |
 | `BLOB_READ_WRITE_TOKEN` | added by Vercel in step 3 | Never shown in the CMS |
 | `RESEND_API_KEY` | from Resend | Only once the email setup is approved ([contact-form.md](contact-form.md)); never shown in the CMS |
 | `RESEND_FROM_EMAIL` | a sender on a domain verified in Resend, e.g. `Vineyard TTC <website@vineyard-ttc.vizia.co.ke>` | |
 | `CONTACT_TO_EMAIL` | `info@vineyardttc.co.ke` (default) | Where notification emails go |
+
+**Production secrets must be generated new, for production only.** Run this twice and use one result for
+`CMS_SECRET` and the other for `CONTACT_FORM_SECRET`; the two must be different:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Paste each value straight into Vercel's environment variable form and nowhere else. **Never reuse a value from
+`.env.local`** or any other development or test setup, never use the same value for both, and never store them in
+the repository, a document or a chat. (Changing `CMS_SECRET` later only resets the IP hashes used for sign-in limits;
+changing `CONTACT_FORM_SECRET` only invalidates forms that are open at that moment.)
 
 Not in Vercel: `DATABASE_URL_TEST`, `MEDIA_LOCAL_DIR`, and the three `CMS_CONFIRM_PRODUCTION_*` variables.
 
@@ -110,13 +164,15 @@ configured", and can be sent later from the inbox.
 
 ### 6. First administrator
 
-- [ ] From your machine, interactively (the password is typed, not echoed, and never logged):
+- [ ] From your machine, interactively, with the **direct** string loaded as in step 2 (`read -rs NEON_DIRECT_URL`
+      if the terminal was closed). The administrator's password is typed, not echoed, and never logged:
       ```bash
-      DATABASE_URL='postgres://…neon.tech/neondb?sslmode=require' \
-      CMS_CONFIRM_PRODUCTION_ADMIN=neondb \
-      npm run cms:create-admin -- --production
+      DATABASE_URL="$NEON_DIRECT_URL" CMS_CONFIRM_PRODUCTION_ADMIN=neondb npm run cms:create-admin -- --production
+      unset NEON_DIRECT_URL
       ```
-      It works only while no active administrator exists. Further administrators are created in the CMS.
+      It prints the target (`Create the first administrator in "neondb" on ep-….neon.tech`) before asking anything:
+      stop if it is not your Neon endpoint. It works only while no active administrator exists. Further administrators
+      are created in the CMS.
 
 ### 7. Verify (do not call the CMS operational before this passes)
 

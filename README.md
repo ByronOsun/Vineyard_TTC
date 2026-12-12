@@ -83,7 +83,7 @@ confirmation variable ([docs/cms-authentication.md](docs/cms-authentication.md))
 | `npm run db:up` / `npm run db:down` | Start / stop the local PostgreSQL container |
 | `npm run db:generate` | Generate a SQL migration from `lib/db/schema.ts` (into `drizzle/`, committed) |
 | `npm run db:migrate` | Apply migrations (refuses a remote database without `--production` and a confirmation) |
-| `npm run cms:import` | Import the existing content (never overwrites; same production guard) |
+| `npm run cms:import` | Import the existing content into an empty database (never overwrites; same production guard). For a live database use `-- --dry-run` only: a normal re-import can recreate deleted or renamed content ([docs/cms-deployment.md](docs/cms-deployment.md)) |
 | `npm run cms:create-admin` | Create the first administrator (same production guard) |
 | `npm run test:db` | Database integration tests, against the separate `vineyard_cms_test` database |
 

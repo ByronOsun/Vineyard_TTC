@@ -96,6 +96,6 @@ All approved packages are now installed.
 | `npm run db:up` / `npm run db:down` | Start / stop the local PostgreSQL container |
 | `npm run db:generate -- --name <change>` | Generate a SQL migration after a schema change |
 | `npm run db:migrate` | Apply migrations (local by default; remote databases need explicit confirmation) |
-| `npm run cms:import` | Import the existing content (idempotent); writes [cms-content-migration.md](cms-content-migration.md). `-- --dry-run` rolls back |
+| `npm run cms:import` | Import the existing content into an empty database (never overwrites); writes [cms-content-migration.md](cms-content-migration.md). `-- --dry-run` compares and rolls back: the only safe way to re-check a live database, since a normal re-import can recreate deleted or renamed content ([cms-deployment.md](cms-deployment.md)) |
 | `npm run test:db` | Database integration tests against the separate `vineyard_cms_test` database |
 | `npm run cms:create-admin` | Create the first administrator (interactive; only while none exists) |

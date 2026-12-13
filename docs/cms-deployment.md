@@ -176,7 +176,7 @@ changes the bucket: it is set up by hand, once.
 | `SUPABASE_SERVICE_ROLE_KEY` | the secret key from step 3 (`sb_secret_…`, or a legacy `service_role` key `eyJ…`) | **Secret**, server-side only; any other format refuses uploads; never shown in the CMS. Never create a `NEXT_PUBLIC_` copy of it |
 | `RESEND_API_KEY` | from Resend | Only once the email setup is approved ([contact-form.md](contact-form.md)); never shown in the CMS |
 | `RESEND_FROM_EMAIL` | a sender on a domain verified in Resend, e.g. `Vineyard TTC <website@vineyard-ttc.vizia.co.ke>` | |
-| `CONTACT_TO_EMAIL` | `info@vineyardttc.co.ke` (default) | Where notification emails go |
+| `CONTACT_TO_EMAIL` | the owner's chosen address | Required for email: receives every enquiry and book order. No default |
 
 **Production secrets must be generated new, for production only.** Run this twice and use one result for
 `CMS_SECRET` and the other for `CONTACT_FORM_SECRET`; the two must be different:

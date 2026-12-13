@@ -106,6 +106,39 @@ describe("contact messages are saved before the email", () => {
     expect(await submitContact(contactForm(), contactDeps(async () => ({ ok: false, error: "down" }), broken))).toMatchObject({ status: "error" });
   });
 
+  it("real mailer (Resend mocked): stored first, then one email to the configured recipient; a Resend failure keeps the message", async () => {
+    const { resendMailer } = await import("@/lib/contact/mailer");
+    vi.stubEnv("RESEND_API_KEY", "re_test_not_real");
+    vi.stubEnv("RESEND_FROM_EMAIL", "Website <website@example.com>");
+    vi.stubEnv("CONTACT_TO_EMAIL", "owner@example.org");
+    try {
+      resendSend.mockClear();
+      // When Resend is called, the message is already in the database.
+      let storedFirst = false;
+      resendSend.mockImplementationOnce(async () => {
+        storedFirst = (await db.select().from(t.contactEnquiries).where(eq(t.contactEnquiries.subject, "Through Resend"))).length === 1;
+        return { data: { id: "re_live_path" }, error: null };
+      });
+      const key = randomUUID();
+      const f = () => contactForm({ subject: "Through Resend", idempotencyKey: key });
+      expect(await submitContact(f(), contactDeps(resendMailer))).toMatchObject({ status: "success" });
+      expect(await submitContact(f(), contactDeps(resendMailer))).toMatchObject({ status: "success" });
+      expect(storedFirst).toBe(true);
+      expect(resendSend).toHaveBeenCalledTimes(1);
+      expect((resendSend.mock.calls as unknown[][])[0]).toMatchObject([{ from: "Website <website@example.com>", to: "owner@example.org", replyTo: "jane@example.com" }, { idempotencyKey: `contact-form/${key}` }]);
+      const saved = async (subject: string) => (await db.select().from(t.contactEnquiries).where(eq(t.contactEnquiries.subject, subject)))[0];
+      expect(await saved("Through Resend")).toMatchObject({ emailStatus: "sent", emailMessageId: "re_live_path" });
+
+      resendSend.mockResolvedValueOnce({ data: null, error: { name: "validation_error", message: "The example.com domain is not verified" } });
+      const reply = await submitContact(contactForm({ subject: "Resend refuses" }), contactDeps(resendMailer));
+      expect(reply).toMatchObject({ status: "success" });
+      expect(JSON.stringify(reply)).not.toMatch(/deliver|notif|sent/i); // received, with no claim about the email
+      expect(await saved("Resend refuses")).toMatchObject({ status: "unread", emailStatus: "failed", emailError: "validation_error: The example.com domain is not verified" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("stores nothing for spam (honeypot) or invalid input", async () => {
     const before = (await db.select().from(t.contactEnquiries)).length;
     await submitContact(contactForm({ website: "http://spam.example" }), contactDeps(async () => ok));
@@ -160,12 +193,13 @@ describe("inbox actions", () => {
   it("sends a failed email again: not configured, then failing, then sent", async () => {
     const { retryEmailAction } = await actions();
     const m = await one("No email set up");
-    const env = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
+    const env = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL, to: process.env.CONTACT_TO_EMAIL };
     try {
       delete process.env.RESEND_API_KEY;
       expect(await retryEmailAction(idle, fd({ kind: "contact", id: m.id }))).toMatchObject({ status: "error", message: expect.stringMatching(/not configured/) });
       process.env.RESEND_API_KEY = "re_test_not_real";
       process.env.RESEND_FROM_EMAIL = "Website <website@example.com>";
+      process.env.CONTACT_TO_EMAIL = "owner@example.org";
       resendSend.mockResolvedValueOnce({ data: null, error: { name: "validation_error", message: "Invalid from" } });
       expect(await retryEmailAction(idle, fd({ kind: "contact", id: m.id }))).toMatchObject({ status: "error" });
       expect(await one("No email set up")).toMatchObject({ emailStatus: "failed", emailError: "validation_error: Invalid from" });
@@ -188,6 +222,8 @@ describe("inbox actions", () => {
       else process.env.RESEND_API_KEY = env.key;
       if (env.from === undefined) delete process.env.RESEND_FROM_EMAIL;
       else process.env.RESEND_FROM_EMAIL = env.from;
+      if (env.to === undefined) delete process.env.CONTACT_TO_EMAIL;
+      else process.env.CONTACT_TO_EMAIL = env.to;
     }
   });
 

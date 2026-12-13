@@ -1,7 +1,6 @@
 import "server-only";
-import { Resend } from "resend";
 import { formatLabels, formatPrice } from "@/lib/content/books";
-import { mailConfig, type SendResult } from "@/lib/contact/mailer";
+import { sendNotification, type SendResult } from "@/lib/email/resend";
 import { site } from "@/lib/site";
 import type { OrderBook, OrderInput } from "./schema";
 
@@ -36,21 +35,5 @@ export function buildOrderEmail(input: OrderInput, book?: OrderBook) {
   };
 }
 
-export const resendOrderMailer: OrderMailer = async (input, idempotencyKey, book) => {
-  const { apiKey, from, to } = mailConfig();
-  if (!apiKey || !from) {
-    return { ok: false, error: "Email is not configured (RESEND_API_KEY and RESEND_FROM_EMAIL are required).", notConfigured: true };
-  }
-  const resend = new Resend(apiKey);
-  const { subject, text } = buildOrderEmail(input, book);
-  try {
-    const { data, error } = await resend.emails.send(
-      { from, to, replyTo: input.email, subject, text },
-      { idempotencyKey: `book-order/${idempotencyKey}` },
-    );
-    if (error) return { ok: false, error: `${error.name}: ${error.message}` };
-    return { ok: true, id: data.id };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-};
+export const resendOrderMailer: OrderMailer = (input, idempotencyKey, book) =>
+  sendNotification({ replyTo: input.email, ...buildOrderEmail(input, book) }, `book-order/${idempotencyKey}`);

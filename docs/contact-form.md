@@ -13,7 +13,7 @@ The contact page at `/contact` reproduces the original Joomla form: Name, Email,
 | 1 | `components/forms/ContactForm.tsx` | In the browser, the form checks for empty fields and a malformed email address and shows the original Joomla messages. This is a convenience only. |
 | 2 | `lib/contact/actions.ts` | The Server Action takes the client IP from `x-forwarded-for` or `x-real-ip` and calls `submitContact`. |
 | 3 | `lib/contact/submit.ts` | Runs the checks in order: honeypot, field validation, form token, idempotency key, rate limit, then saves the message to the CMS inbox and sends the email (CMS Stage 8). |
-| 4 | `lib/contact/mailer.ts` | Sends one plain-text email through Resend. `replyTo` is set to the visitor's address, so the office can answer with "Reply". |
+| 4 | `lib/contact/mailer.ts`, `lib/email/resend.ts` | Builds the notification (subject “New Website Enquiry — Vineyard TTC”; branded HTML and plain text with the name, address, subject, message and time received; everything the visitor typed is escaped) and sends it through Resend from the one shared email service, which the book orders also use. `replyTo` is set to the visitor's address, so the office can answer with "Reply". |
 
 **Success is reported only when the message is safely kept** (changed in CMS Stage 8, see
 [cms-content-management.md](cms-content-management.md#inbox-and-dashboard-stage-8)): either it was saved in the CMS inbox
@@ -72,13 +72,13 @@ All variables are server-only (none starts with `NEXT_PUBLIC_`). Template: [`.en
 | --- | --- | --- |
 | `RESEND_API_KEY` | Yes | Resend API key. Use a *Sending access* key, restricted to the sending domain. |
 | `RESEND_FROM_EMAIL` | Yes | The sender, on a domain verified in Resend, e.g. `Website <website@your-verified-domain>`. |
-| `CONTACT_TO_EMAIL` | No | The recipient. Defaults to `info@vineyardttc.co.ke`. |
+| `CONTACT_TO_EMAIL` | Yes | The one address that receives every notification (enquiries and book orders). There is no default: without it, or with a malformed value, nothing is emailed and messages stay in the inbox marked “Email not configured”. |
 | `CONTACT_FORM_SECRET` | Yes in production | 32 or more random characters, used to sign form tokens. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. |
 
 **Missing variables have the following effects:**
 
 - **No `CONTACT_FORM_SECRET` in production:** the server logs `CONTACT_FORM_SECRET must be set` and the form renders without a token, so every submission fails safely with the failure message. Implemented and tested in Stage 4: token verification returns `unconfigured` instead of throwing, and the page no longer crashes during render (it previously raised React error #441 in a production build).
-- **No `RESEND_API_KEY` or `RESEND_FROM_EMAIL`:** the message is still saved in the CMS inbox, the visitor sees "Thank you for your email.", the inbox marks it "Email not configured", and the server logs `[contact] email not sent (message <id> is in the inbox): Email is not configured…`. The email can be sent from the inbox once Resend is configured. Only if the database is also unavailable does the visitor see the failure message (`[contact] send failed: …`), because the message could then not be kept anywhere.
+- **No (or malformed) `RESEND_API_KEY`, `RESEND_FROM_EMAIL` or `CONTACT_TO_EMAIL`:** the message is still saved in the CMS inbox, the visitor sees "Thank you for your email.", the inbox marks it "Email not configured", and the server logs `[contact] email not sent (message <id> is in the inbox): Email is not configured…`. The email can be sent from the inbox once Resend is configured. Only if the database is also unavailable does the visitor see the failure message (`[contact] send failed: …`), because the message could then not be kept anywhere.
 
 ## Remaining production requirements
 
@@ -90,7 +90,7 @@ Everything below is outstanding. None of it can be done or verified from this re
 | 2 | A **sending-only** Resend API key, restricted to that domain, set as `RESEND_API_KEY` in the host's environment settings | Owner / deployer | Never in the repository or `.env.example` |
 | 3 | `RESEND_FROM_EMAIL` set to an address on the verified domain, e.g. `Website <website@…>` | Owner / deployer | Resend rejects any other domain |
 | 4 | `CONTACT_FORM_SECRET` set to 32 or more random characters (command in [Configuration](#configuration)) | Deployer | Without it every submission fails safely, and the server log says so |
-| 5 | `CONTACT_TO_EMAIL` left empty (defaults to `info@vineyardttc.co.ke`) or set deliberately | Deployer | — |
+| 5 | `CONTACT_TO_EMAIL` set to the address chosen by the owner | Deployer | A test enquiry arrives there |
 | 6 | The site served behind a proxy or platform that sets `X-Forwarded-For` itself (Vercel and most managed hosts do). `next start` is not exposed directly; otherwise the per-IP rate limit can be bypassed with a forged header ([security-audit.md](security-audit.md), S-4) | Deployer | — |
 | 7 | If the public host name differs from the `Host` / `X-Forwarded-Host` the app sees, that origin added to `experimental.serverActions.allowedOrigins`; otherwise Next.js's CSRF check refuses submissions | Deployer | A test submission is accepted rather than refused |
 | 8 | On multi-instance or serverless hosting, the owner accepts that the rate limit is per instance ([Known limitation](#known-limitation)), or moves it to a shared store | Owner | — |
@@ -120,7 +120,7 @@ These steps are DNS and production configuration changes. They were deliberately
 ## Go-live checklist
 
 - [ ] The domain shows as verified in Resend (DKIM and SPF passing).
-- [ ] `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `CONTACT_FORM_SECRET` are set on the server; `CONTACT_TO_EMAIL` is checked.
+- [ ] `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `CONTACT_FORM_SECRET` are set on the server, and `CONTACT_TO_EMAIL` is the intended recipient.
 - [ ] **End-to-end test:** submit the live form once and confirm all of the following.
   - [ ] The message arrives at info@vineyardttc.co.ke, and not in spam.
   - [ ] "Reply" goes to the visitor's address.

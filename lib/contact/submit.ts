@@ -100,7 +100,7 @@ export async function submitContact(form: FormData, deps: SubmitDeps): Promise<C
 
   // 7. Send the email. Success is reported when the message is safely kept: saved in the inbox, or accepted by the
   // email provider. Its delivery is recorded on the saved message either way.
-  const result = await deps.mailer(parsed.data, key);
+  const result = await deps.mailer(parsed.data, key, { receivedAt: new Date(now) });
   if (saved) {
     await deps.store!.recordDelivery(saved.id, result).catch((e) => log(`delivery status not recorded: ${e instanceof Error ? e.message : String(e)}`));
     if (!result.ok) log(`email not sent (message ${saved.id} is in the inbox): ${result.error}`);

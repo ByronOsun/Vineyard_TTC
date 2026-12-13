@@ -128,7 +128,7 @@ tools/recon/                 Stage 1 capture scripts
 - **Content is data.** Copy is never written inline in components. Change wording in `lib/content/*`, and `tests/content-fidelity.test.ts` will flag anything that no longer matches the original.
 - **Navigation, contact details and social links** are defined once, in `lib/site.ts` and `lib/social.ts`.
 - **Images** are always referenced by key through `lib/images.ts`, never by path.
-- **Secrets** are read only on the server (`lib/contact/mailer.ts` is `server-only`). No variable is `NEXT_PUBLIC_`.
+- **Secrets** are read only on the server (`lib/email/resend.ts` is `server-only`). No variable is `NEXT_PUBLIC_`.
 
 ## Reference material
 

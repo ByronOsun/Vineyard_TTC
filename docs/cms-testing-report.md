@@ -342,3 +342,16 @@ Blob are kept as the record of that time; this section supersedes them for stora
 - **Public pages** (normal build, `next start`): all addresses answer 200; with Supabase unconfigured the CSP allows no
   external image host; compared with the pre-CMS captures, 17 of 18 are pixel-identical and all 18 textually
   identical (mobile About: the known 0.26% animation artefact).
+
+## Enquiry email (Resend)
+
+Resend is always mocked: **no real email has been sent by these tests**, so they do not show that delivery works.
+
+- `tests/email.test.ts` (7): the configured key, sender and recipient are used, Reply-To is the visitor, and repeats
+  carry the same idempotency key; any missing or malformed setting sends nothing, with no default recipient;
+  refusals and network errors are reported with the API key redacted; the HTML and plain-text bodies have every
+  required detail; typed HTML is shown as text and never reaches the subject.
+- `tests-db/inbox.test.ts`: the message is in the database before Resend is called; a repeated submission is emailed
+  once; when Resend refuses, the message stays, the reason is recorded and the visitor is told it was received.
+- Totals: 239 unit and 133 database tests pass; lint, types and the production build are clean; no Resend setting or
+  code is in any browser bundle.

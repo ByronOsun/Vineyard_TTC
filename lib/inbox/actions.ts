@@ -101,7 +101,7 @@ export async function retryEmailAction(_prev: FormState, form: FormData): Promis
       const [row] = await db.select().from(t.contactEnquiries).where(eq(t.contactEnquiries.id, id));
       if (!row) return { status: "error", message: "Not found." };
       if (row.emailStatus === "sent") return { status: "success", message: "This email was already sent." };
-      result = await resendMailer({ name: row.name, email: row.email, subject: row.subject, message: row.message, consent: "on" }, `${row.submissionKey ?? row.id}/retry-${attempt}`);
+      result = await resendMailer({ name: row.name, email: row.email, subject: row.subject, message: row.message, consent: "on" }, `${row.submissionKey ?? row.id}/retry-${attempt}`, { receivedAt: row.createdAt });
       await db.update(t.contactEnquiries).set(deliveryColumns(result)).where(and(eq(t.contactEnquiries.id, id)));
     } else {
       const [row] = await db.select().from(t.bookOrders).where(eq(t.bookOrders.id, id));

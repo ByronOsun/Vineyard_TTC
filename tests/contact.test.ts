@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { contactForm } from "@/lib/content/contact";
-import { buildEmail, mailConfig, type Mailer } from "@/lib/contact/mailer";
+import type { Mailer } from "@/lib/contact/mailer";
 import { RateLimiter } from "@/lib/contact/rate-limit";
 import { contactSchema } from "@/lib/contact/schema";
 import { issueFormToken, MAX_TOKEN_AGE_MS, MIN_FILL_MS, verifyFormToken } from "@/lib/contact/spam";
@@ -157,21 +157,5 @@ describe("submitContact", () => {
     const { send, deps: d2 } = deps();
     expect((await submitContact(form({ idempotencyKey: key }), d2)).status).toBe("success");
     expect(send).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("mailer configuration", () => {
-  it("defaults the recipient to info@vineyardttc.co.ke and reads secrets from the environment only", () => {
-    vi.stubEnv("CONTACT_TO_EMAIL", "");
-    vi.stubEnv("RESEND_API_KEY", "");
-    expect(mailConfig().to).toBe("info@vineyardttc.co.ke");
-    expect(mailConfig().apiKey).toBe("");
-    vi.unstubAllEnvs();
-  });
-  it("builds a plain-text email that includes the visitor's details", () => {
-    const e = buildEmail({ name: "Jane", email: "j@x.co", subject: "Hi", message: "Body", consent: "on" });
-    expect(e.subject).toBe("[vineyardttc.co.ke] Hi");
-    expect(e.text).toContain("Name: Jane");
-    expect(e.text).toContain("Body");
   });
 });

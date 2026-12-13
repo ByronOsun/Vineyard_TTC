@@ -98,7 +98,7 @@ Work through the steps in order. Tick each one only when its check passes.
       `Migrating REMOTE database "neondb" on ep-….neon.tech…` and the administrator command prints
       `Create the first administrator in "neondb" on ep-….neon.tech` before doing anything; the import names its target
       on the **Target** line of its report. Stop if any of them says `local` or `127.0.0.1`.
-- [ ] Apply the migrations (`drizzle/0000` … `0005`):
+- [ ] Apply the migrations (`drizzle/0000` … `0006`):
       ```bash
       DATABASE_URL="$NEON_DIRECT_URL" CMS_CONFIRM_PRODUCTION_MIGRATION=neondb npm run db:migrate -- --production
       ```
@@ -135,6 +135,16 @@ Work through the steps in order. Tick each one only when its check passes.
 editor fails. It leaves existing books without an address (the import never changes existing records), so afterwards
 set each book's **Amazon product page** in `/admin/publications` and publish. Until then that book's order buttons
 keep opening the site's own order form.
+
+**Migration `0006` (PIN sign-in): keep this order, or nobody can sign in.** Accounts made before it have no PIN:
+
+1. apply the migration (the running version is not affected);
+2. each administrator sets their PIN, in their own terminal, with the direct string loaded as above:
+   `DATABASE_URL="$NEON_DIRECT_URL" CMS_CONFIRM_PRODUCTION_ADMIN=neondb npm run cms:set-pin -- --production`
+   (this signs them out; email and password still work until the next step);
+3. deploy the code, then sign in with the PIN.
+
+To go back, promote the previous deployment: email and password work as before.
 
 For later migrations: create a Neon branch first, then load the direct string and migrate the same way (never with the
 pooled string). Each migration file runs in a transaction; restore from the branch if anything goes wrong.
@@ -204,7 +214,7 @@ configured", and can be sent later from the inbox.
 ### 6. First administrator
 
 - [ ] From your machine, interactively, with the **direct** string loaded as in step 2 (`read -rs NEON_DIRECT_URL`
-      if the terminal was closed). The administrator's password is typed, not echoed, and never logged:
+      if the terminal was closed). The administrator's sign-in PIN is typed, not echoed, and never logged:
       ```bash
       DATABASE_URL="$NEON_DIRECT_URL" CMS_CONFIRM_PRODUCTION_ADMIN=neondb npm run cms:create-admin -- --production
       unset NEON_DIRECT_URL

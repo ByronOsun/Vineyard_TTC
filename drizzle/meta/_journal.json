@@ -43,6 +43,13 @@
       "when": 1797101271410,
       "tag": "0005_book_amazon_url",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797153838934,
+      "tag": "0006_admin_pin",
+      "breakpoints": true
     }
   ]
 }

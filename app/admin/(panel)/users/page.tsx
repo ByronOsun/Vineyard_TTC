@@ -21,7 +21,6 @@ async function Users() {
   const { admin } = await requireSession();
   if (!can(admin.role, "admins.manage")) return <AccessDenied />;
   const admins = await listAdmins(getDatabase());
-  const now = new Date();
   return (
     <>
       <PageHeader
@@ -41,8 +40,8 @@ async function Users() {
               </div>
               <div className="flex flex-wrap gap-2 text-[12px] font-semibold">
                 <span className={`rounded-full px-2.5 py-1 ${a.isActive ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}>{a.isActive ? "Active" : "Deactivated"}</span>
-                {a.lockedUntil && a.lockedUntil > now ? <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">Temporarily locked</span> : null}
-                {a.mustChangePassword ? <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-800">Temporary password</span> : null}
+                {!a.hasPin ? <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">No PIN yet: cannot sign in</span> : null}
+                {a.mustChangePassword ? <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-800">Temporary PIN</span> : null}
               </div>
             </div>
             <p className="mt-0 mb-2 text-[13px] text-slate-500">Last sign-in: {formatDateTime(a.lastLoginAt)}</p>

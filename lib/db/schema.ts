@@ -73,15 +73,21 @@ export const adminUsers = pgTable(
     /** Stored lower-case (constraint below). */
     email: text("email").notNull(),
     name: text("name").notNull(),
-    /** scrypt hash in PHC-like format; never logged or returned to the browser. */
+    /**
+     * scrypt hash of the password used before PIN sign-in. Kept (a rollback still works; it also proves identity when
+     * a signed-in administrator sets their first PIN), but no longer accepted at sign-in. "none" for newer accounts.
+     */
     passwordHash: text("password_hash").notNull(),
+    /** scrypt hash of the sign-in PIN, in PHC-like format; never logged or returned to the browser. Null: none set yet. */
+    pinHash: text("pin_hash"),
     role: adminRole("role").notNull(),
     isActive: boolean("is_active").notNull().default(true),
     failedLoginCount: integer("failed_login_count").notNull().default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    /** When the sign-in credential (PIN) last changed; older sessions are invalid. */
     passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }).notNull().defaultNow(),
-    /** Set when another administrator issues a temporary password; the account must change it before working. */
+    /** Set when another administrator issues a temporary PIN; the account must change it before working. */
     mustChangePassword: boolean("must_change_password").notNull().default(false),
     ...timestamps,
   },

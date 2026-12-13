@@ -70,10 +70,11 @@ There is no default account and no registration page. Create the first administr
 npm run cms:create-admin
 ```
 
-It asks for a name, an email address and a password (12+ characters; typed without being shown, never logged or
+It asks for a name, an email address and a sign-in PIN (8–12 digits; typed without being shown, never logged or
 passed on the command line), and works only while no active administrator exists. Sign in at
 <http://localhost:3000/admin/login>. Further administrators are created in the CMS (**Administrators**); they get a
-temporary password and must change it at first sign-in. For production, the same command needs `--production` and a
+temporary PIN and must change it at first sign-in. `npm run cms:set-pin` sets a forgotten or first PIN of an existing
+account. For production, both commands need `--production` and a
 confirmation variable ([docs/cms-authentication.md](docs/cms-authentication.md)).
 
 ### CMS scripts

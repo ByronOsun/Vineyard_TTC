@@ -8,7 +8,7 @@ import { importContent } from "@/lib/cms/migration/import";
 import { getWorkingCopy } from "@/lib/cms/publishing";
 import type { Database } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { resetTestDatabase, testDatabaseUrl } from "./helpers";
+import { resetTestDatabase, testDatabaseUrl, uniquePin } from "./helpers";
 
 /**
  * Stage 9 security suite. Every Server Action in the code base is found automatically, so a new action that forgets
@@ -34,13 +34,13 @@ vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ data:
 let db: Database;
 let sql: Awaited<ReturnType<typeof resetTestDatabase>>["sql"];
 let owner: AdminIdentity;
-const PASSWORD = "river stones sing at dawn";
+const PIN = "48205913";
 const FAST = { log2N: 12, r: 8, p: 1 };
 
 /** Actions anyone may call (they have their own protections: rate limits, tokens, honeypots). */
 const PUBLIC = new Set(["loginAction", "logoutAction", "sendContactMessage", "placeOrder"]);
-/** The way out of a forced password change: allowed for a signed-in account that must change its password. */
-const PASSWORD_CHANGE = new Set(["changePasswordAction"]);
+/** The way out of a forced PIN change: allowed for a signed-in account that must change its PIN. */
+const PIN_CHANGE = new Set(["changePinAction"]);
 
 type Action = (prev: unknown, form: FormData) => Promise<unknown>;
 
@@ -69,7 +69,7 @@ async function fingerprint(): Promise<string> {
     const [row] = (await db.execute(dsql.raw(`select count(*)::text as n, coalesce(md5(string_agg(t::text, '|' order by t::text)), '') as h from "${table}" t`))) as unknown as { n: string; h: string }[];
     parts.push(`${table}:${row.n}:${row.h}`);
   }
-  const admins = await db.select({ e: t.adminUsers.email, n: t.adminUsers.name, a: t.adminUsers.isActive, h: t.adminUsers.passwordHash, m: t.adminUsers.mustChangePassword }).from(t.adminUsers).orderBy(t.adminUsers.email);
+  const admins = await db.select({ e: t.adminUsers.email, n: t.adminUsers.name, a: t.adminUsers.isActive, h: t.adminUsers.passwordHash, p: t.adminUsers.pinHash, m: t.adminUsers.mustChangePassword }).from(t.adminUsers).orderBy(t.adminUsers.email);
   parts.push(JSON.stringify(admins));
   return parts.join("\n");
 }
@@ -82,7 +82,7 @@ beforeAll(async () => {
   process.env.MEDIA_LOCAL_DIR = path.join(process.env.TMPDIR || "/tmp", "vtc-security-media");
   ({ db, sql } = await resetTestDatabase());
   expect((await importContent(db)).errors).toEqual([]);
-  owner = await createAdmin(db, { email: "owner@example.com", name: "Owner", password: PASSWORD }, null, FAST);
+  owner = await createAdmin(db, { email: "owner@example.com", name: "Owner", pin: PIN }, null, FAST);
   await db.insert(t.contactEnquiries).values({ name: "Visitor", email: "v@example.com", subject: "Hi", message: "Hello", consent: true });
   const [article] = await db.select().from(t.articles).limit(1);
   const footer = (await getWorkingCopy(db, "site_settings", "footer")).snapshot;
@@ -103,11 +103,11 @@ beforeAll(async () => {
     set("op", "add");
     set("name", "HACKED");
     set("email", "attacker@example.com");
-    set("password", "a strong attacker password");
+    set("pin", "59301746");
     set("isActive", "on");
-    set("current", PASSWORD);
-    set("next", "another strong password here");
-    set("confirm", "another strong password here");
+    set("current", PIN);
+    set("next", "60417259");
+    set("confirm", "60417259");
     set("alt", "HACKED");
     set("folder", "hacked");
     set("entityId", article.id);
@@ -156,16 +156,16 @@ describe("every Server Action checks the session on the server", () => {
     [
       "the session of an account deactivated after signing in",
       async () => {
-        const gone = await createAdmin(db, { email: `gone-${Date.now()}@example.com`, name: "Gone", password: PASSWORD }, null, FAST);
+        const gone = await createAdmin(db, { email: `gone-${Date.now()}@example.com`, name: "Gone", pin: uniquePin() }, null, FAST);
         await signInAs(gone);
         await db.update(t.adminUsers).set({ isActive: false }).where(eq(t.adminUsers.id, gone.id));
       },
       /session has ended/,
     ],
     [
-      "an account that must still change a temporary password",
+      "an account that must still change a temporary PIN",
       async () => {
-        const temp = await createAdmin(db, { email: `temp-${Date.now()}@example.com`, name: "Temp", password: PASSWORD }, null, FAST);
+        const temp = await createAdmin(db, { email: `temp-${Date.now()}@example.com`, name: "Temp", pin: uniquePin() }, null, FAST);
         await db.update(t.adminUsers).set({ mustChangePassword: true }).where(eq(t.adminUsers.id, temp.id));
         await signInAs(temp);
       },
@@ -175,7 +175,7 @@ describe("every Server Action checks the session on the server", () => {
 
   for (const [state, enter, expected] of states)
     it(`refuses every protected action with ${state}, and changes nothing`, async () => {
-      const actions = (await discoverActions()).filter((a) => !PUBLIC.has(a.name) && !(expected.source === "permission" && PASSWORD_CHANGE.has(a.name)));
+      const actions = (await discoverActions()).filter((a) => !PUBLIC.has(a.name) && !(expected.source === "permission" && PIN_CHANGE.has(a.name)));
       for (const a of actions) {
         await enter();
         const before = await fingerprint();

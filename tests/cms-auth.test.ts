@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { safeAdminPath } from "@/lib/auth/cookie";
-import { hashPassword, passwordProblem, verifyPassword } from "@/lib/auth/password";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { normalisePin, PIN_LENGTH_MESSAGE, PIN_UNSUITABLE_MESSAGE, pinProblem } from "@/lib/auth/pin";
 import { assertCan, can, ForbiddenError, permissions, roleLabels, roles } from "@/lib/auth/permissions";
 import { hashIp } from "@/lib/auth/secret";
 import { assertNoSecrets } from "@/lib/cms/activity";
@@ -27,13 +28,26 @@ describe("password hashing (scrypt)", () => {
     const hash = await hashPassword("tamper test password", FAST);
     expect(await verifyPassword("tamper test password", hash.slice(0, -4) + "AAAA")).toBe(false);
   });
-  it("enforces the password rules", () => {
-    expect(passwordProblem("short")).toMatch(/12 characters/);
-    expect(passwordProblem("x".repeat(129))).toMatch(/128/);
-    expect(passwordProblem("aaaaaaaaaaaaaa")).toMatch(/repeat/);
-    expect(passwordProblem("janedoe-is-great-1", "janedoe@example.com")).toMatch(/email/);
-    expect(passwordProblem("password12345")).toMatch(/common/);
-    expect(passwordProblem("river stones sing at dawn")).toBeNull();
+  it("hashes PINs the same way: salted, slow, never the PIN itself", async () => {
+    const [a, b] = [await hashPassword("48205913", FAST), await hashPassword("48205913", FAST)];
+    expect(a).not.toBe(b);
+    expect(a).not.toContain("48205913");
+    expect(await verifyPassword("48205913", a)).toBe(true);
+    expect(await verifyPassword("48205914", a)).toBe(false);
+  });
+});
+
+describe("PIN rules", () => {
+  it("requires 8 to 12 digits and nothing else", () => {
+    for (const bad of ["", "4820591", "4820591374628", "4820591a", "٤٨٢٠٥٩١٣", "4820 5913"]) expect(pinProblem(bad), bad).toBe(PIN_LENGTH_MESSAGE);
+    for (const good of ["48205913", "7302958146", "482059137462"]) expect(pinProblem(good), good).toBeNull();
+  });
+  it("refuses dates, sequences and repeated patterns", () => {
+    for (const bad of ["12345678", "87654321", "01234567", "00000000", "12121212", "48204820", "123123123", "11223311", "14021985", "02141985", "19850214", "25122026"]) expect(pinProblem(bad), bad).toBe(PIN_UNSUITABLE_MESSAGE);
+  });
+  it("accepts a pasted PIN with spaces or hyphens", () => {
+    expect(normalisePin(" 4820-5913 ")).toBe("48205913");
+    expect(normalisePin(null)).toBe("");
   });
 });
 
@@ -69,6 +83,7 @@ describe("request safety helpers", () => {
   it("refuses activity summaries that look like secrets", () => {
     expect(() => assertNoSecrets("password: hunter2")).toThrow();
     expect(() => assertNoSecrets("api_key=abc")).toThrow();
+    expect(() => assertNoSecrets("PIN: 48205913")).toThrow();
     expect(() => assertNoSecrets("Jane changed their password")).not.toThrow();
   });
 });

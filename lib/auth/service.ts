@@ -3,11 +3,12 @@
  * The Next.js layer (lib/auth/dal.ts, lib/auth/actions.ts) handles cookies, redirects and request data.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { and, count, eq, gt, lt, ne } from "drizzle-orm";
+import { and, count, eq, gt, isNotNull, lt, ne, sql } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
 import { adminSessions, adminUsers, loginAttempts } from "@/lib/db/schema";
 import { logActivity } from "@/lib/cms/activity";
-import { dummyHash, hashPassword, passwordProblem, verifyPassword, DEFAULT_COST } from "./password";
+import { dummyHash, hashPassword, verifyPassword, DEFAULT_COST } from "./password";
+import { PIN_UNSUITABLE_MESSAGE, pinProblem } from "./pin";
 import type { Role } from "./permissions";
 
 // ------------------------------------------------------------------------------------------ policy
@@ -16,18 +17,26 @@ export const SESSION_IDLE_MS = 30 * 60 * 1000; // 30 minutes without activity
 export const SESSION_ABSOLUTE_MS = 8 * 60 * 60 * 1000; // 8 hours after sign-in, whatever the activity
 const SESSION_TOUCH_MS = 60 * 1000; // last_seen_at is refreshed at most once a minute
 
+const HOUR_MS = 60 * 60 * 1000;
+/**
+ * Limits on wrong PINs. An attempt is not tied to an account (only a PIN is typed), so the limits are per network and
+ * for the whole site. The site-wide one slows an attacker who uses many networks; networks that signed in successfully
+ * in the last 30 days are exempt from it, so such an attack does not lock the real administrators out.
+ */
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-/** Failed attempts allowed per email address in the window (known or unknown address alike). */
-export const MAX_FAILURES_PER_EMAIL = 5;
-/** Failed attempts allowed per client IP in the window. */
-export const MAX_FAILURES_PER_IP = 20;
+export const MAX_FAILURES_PER_IP = 5;
+export const MAX_FAILURES_PER_IP_PER_DAY = 20;
+export const MAX_FAILURES_SITE_PER_HOUR = 50;
+const KNOWN_NETWORK_MS = 30 * 24 * HOUR_MS;
 
 export type AdminIdentity = {
   id: string;
   email: string;
   name: string;
   role: Role;
+  /** Signed in with a temporary PIN: must choose their own before anything else. */
   mustChangePassword: boolean;
+  hasPin: boolean;
 };
 
 const identity = (u: typeof adminUsers.$inferSelect): AdminIdentity => ({
@@ -36,6 +45,7 @@ const identity = (u: typeof adminUsers.$inferSelect): AdminIdentity => ({
   name: u.name,
   role: u.role,
   mustChangePassword: u.mustChangePassword,
+  hasPin: u.pinHash !== null,
 });
 
 export const normaliseEmail = (email: string) => email.trim().toLowerCase();
@@ -46,58 +56,50 @@ export const hashToken = (token: string) => createHash("sha256").update(token).d
 export type LoginResult = { ok: true; admin: AdminIdentity } | { ok: false; reason: "invalid" | "rate_limited" };
 
 /**
- * Verifies an email and password. Unknown email, wrong password and deactivated account all give "invalid"
- * (same message, comparable timing). Too many recent failures for the email or the IP give "rate_limited"
- * before the password is even checked.
+ * Finds the administrator whose PIN this is. A wrong PIN, a deactivated account and an account without a PIN all give
+ * "invalid". The attempt is recorded BEFORE the limits are read and the PIN is checked, so simultaneous guesses count
+ * against each other and cannot slip past the limit together.
  */
-export async function authenticate(
-  db: Database,
-  input: { email: string; password: string; ipHash: string },
-  now = new Date(),
-): Promise<LoginResult> {
-  const email = normaliseEmail(input.email).slice(0, 254);
-  const since = new Date(now.getTime() - LOGIN_WINDOW_MS);
-
-  const [{ byEmail }] = await db
-    .select({ byEmail: count() })
+export async function authenticate(db: Database, input: { pin: string; ipHash: string }, now = new Date()): Promise<LoginResult> {
+  const { ipHash } = input;
+  const [attempt] = await db.insert(loginAttempts).values({ email: "", ipHash, succeeded: false, createdAt: now }).returning({ id: loginAttempts.id });
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+  const n = (condition: ReturnType<typeof and>) => sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
+  const mine = eq(loginAttempts.ipHash, ipHash);
+  const wrong = eq(loginAttempts.succeeded, false);
+  const [recent] = await db
+    .select({
+      network: n(and(mine, wrong, gt(loginAttempts.createdAt, ago(LOGIN_WINDOW_MS)))),
+      networkDay: n(and(mine, wrong, gt(loginAttempts.createdAt, ago(24 * HOUR_MS)))),
+      site: n(and(wrong, gt(loginAttempts.createdAt, ago(HOUR_MS)))),
+      known: n(and(mine, eq(loginAttempts.succeeded, true))),
+    })
     .from(loginAttempts)
-    .where(and(eq(loginAttempts.email, email), eq(loginAttempts.succeeded, false), gt(loginAttempts.createdAt, since)));
-  const [{ byIp }] = await db
-    .select({ byIp: count() })
-    .from(loginAttempts)
-    .where(and(eq(loginAttempts.ipHash, input.ipHash), eq(loginAttempts.succeeded, false), gt(loginAttempts.createdAt, since)));
+    .where(and(ne(loginAttempts.id, attempt.id), gt(loginAttempts.createdAt, ago(KNOWN_NETWORK_MS))));
 
-  const [user] = await db.select().from(adminUsers).where(eq(adminUsers.email, email));
-
-  if (byEmail >= MAX_FAILURES_PER_EMAIL || byIp >= MAX_FAILURES_PER_IP || (user?.lockedUntil && user.lockedUntil > now)) {
-    await db.insert(loginAttempts).values({ email, ipHash: input.ipHash, succeeded: false, createdAt: now });
-    // No actor: the attempt was not made by the account holder (as far as we know); the email is in the summary.
-    await logActivity(db, { actorId: null, action: "auth.login_blocked", entityType: user ? "admin_users" : null, entityId: user?.id ?? null, summary: `Sign-in blocked by rate limit for ${email}`, ipHash: input.ipHash });
+  if (recent.network >= MAX_FAILURES_PER_IP || recent.networkDay >= MAX_FAILURES_PER_IP_PER_DAY || (recent.site >= MAX_FAILURES_SITE_PER_HOUR && !recent.known)) {
+    // Blocked before the PIN was looked at: not a guess, so it does not count towards (or prolong) any limit.
+    await db.delete(loginAttempts).where(eq(loginAttempts.id, attempt.id));
+    await logActivity(db, { actorId: null, action: "auth.login_blocked", summary: "Sign-in blocked: too many wrong PINs", ipHash });
     return { ok: false, reason: "rate_limited" };
   }
 
-  const valid = await verifyPassword(input.password, user?.passwordHash ?? (await dummyHash()));
-  if (!user || !valid || !user.isActive) {
-    await db.insert(loginAttempts).values({ email, ipHash: input.ipHash, succeeded: false, createdAt: now });
-    if (user) {
-      const failures = user.failedLoginCount + 1;
-      await db
-        .update(adminUsers)
-        .set({
-          failedLoginCount: failures,
-          // Lock the account for the window once the per-email limit is reached.
-          lockedUntil: failures >= MAX_FAILURES_PER_EMAIL ? new Date(now.getTime() + LOGIN_WINDOW_MS) : user.lockedUntil,
-          updatedAt: now,
-        })
-        .where(eq(adminUsers.id, user.id));
-    }
-    await logActivity(db, { actorId: null, action: "auth.login_failed", entityType: user ? "admin_users" : null, entityId: user?.id ?? null, summary: `Failed sign-in for ${email}`, ipHash: input.ipHash });
+  // Each hash has its own salt, so the PIN is checked against every active account, always all of them (the time taken
+  // does not depend on which one matches) and one at a time (scrypt needs 128 MB each).
+  const users = await db.select().from(adminUsers).where(and(eq(adminUsers.isActive, true), isNotNull(adminUsers.pinHash))).orderBy(adminUsers.createdAt);
+  const matches: typeof users = [];
+  for (const u of users) if (await verifyPassword(input.pin, u.pinHash!)) matches.push(u);
+  if (!users.length) await verifyPassword(input.pin, await dummyHash());
+
+  // PINs are unique (pinInUse), so more than one match cannot happen; if it ever did, nobody is signed in.
+  if (matches.length !== 1) {
+    await logActivity(db, { actorId: null, action: "auth.login_failed", summary: "Failed sign-in: wrong PIN", ipHash });
     return { ok: false, reason: "invalid" };
   }
-
-  await db.insert(loginAttempts).values({ email, ipHash: input.ipHash, succeeded: true, createdAt: now });
-  await db.update(adminUsers).set({ failedLoginCount: 0, lockedUntil: null, lastLoginAt: now, updatedAt: now }).where(eq(adminUsers.id, user.id));
-  await logActivity(db, { actorId: user.id, action: "auth.login", summary: `${user.name} signed in`, ipHash: input.ipHash });
+  const [user] = matches;
+  await db.update(loginAttempts).set({ succeeded: true }).where(eq(loginAttempts.id, attempt.id));
+  await db.update(adminUsers).set({ lastLoginAt: now, updatedAt: now }).where(eq(adminUsers.id, user.id));
+  await logActivity(db, { actorId: user.id, action: "auth.login", summary: `${user.name} signed in`, ipHash });
   return { ok: true, admin: identity(user) };
 }
 
@@ -124,7 +126,7 @@ export type ValidSession = { sessionId: string; admin: AdminIdentity; expiresAt:
 
 /**
  * Returns the session's administrator, or null when the token is unknown, expired (idle or absolute), issued
- * before the last password change, or the account is deactivated. Invalid sessions are deleted.
+ * before the last PIN change, or the account is deactivated. Invalid sessions are deleted.
  */
 export async function validateSession(db: Database, token: string | undefined, now = new Date()): Promise<ValidSession | null> {
   if (!token || token.length > 100) return null;
@@ -154,7 +156,7 @@ export async function revokeSession(db: Database, token: string) {
   await db.delete(adminSessions).where(eq(adminSessions.tokenHash, hashToken(token)));
 }
 
-/** Signs a user out everywhere (optionally keeping one session, e.g. the one that changed the password). */
+/** Signs a user out everywhere (optionally keeping one session, e.g. the one that changed the PIN). */
 export async function revokeUserSessions(db: Database, userId: string, keepSessionId?: string) {
   await db.delete(adminSessions).where(keepSessionId ? and(eq(adminSessions.userId, userId), ne(adminSessions.id, keepSessionId)) : eq(adminSessions.userId, userId));
 }
@@ -168,10 +170,24 @@ export async function countActiveAdmins(db: Database) {
   return n;
 }
 
-/** Creates an administrator. `mustChangePassword` is set for passwords chosen by someone else. */
+/** Whether another administrator already has this PIN (two people sharing one could not be told apart at sign-in). */
+async function pinInUse(db: Database, pin: string, exceptId?: string) {
+  const others = await db.select({ id: adminUsers.id, pinHash: adminUsers.pinHash }).from(adminUsers).where(isNotNull(adminUsers.pinHash));
+  let used = false;
+  for (const o of others) if (o.id !== exceptId && (await verifyPassword(pin, o.pinHash!))) used = true;
+  return used;
+}
+
+/** Throws when a new PIN breaks the rules or is taken (with the same message as a predictable one). */
+async function assertNewPin(db: Database, pin: string, exceptId?: string) {
+  const problem = pinProblem(pin) ?? ((await pinInUse(db, pin, exceptId)) ? PIN_UNSUITABLE_MESSAGE : null);
+  if (problem) throw new AdminError(problem);
+}
+
+/** Creates an administrator. `mustChangePin` is set for PINs chosen by someone else. */
 export async function createAdmin(
   db: Database,
-  input: { email: string; name: string; password: string; mustChangePassword?: boolean },
+  input: { email: string; name: string; pin: string; mustChangePin?: boolean },
   actorId: string | null,
   cost = DEFAULT_COST,
 ): Promise<AdminIdentity> {
@@ -179,13 +195,12 @@ export async function createAdmin(
   const name = input.name.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AdminError("Enter a valid email address.");
   if (!name) throw new AdminError("Enter a name.");
-  const problem = passwordProblem(input.password, email);
-  if (problem) throw new AdminError(problem);
   const [exists] = await db.select({ id: adminUsers.id }).from(adminUsers).where(eq(adminUsers.email, email));
   if (exists) throw new AdminError("An administrator with this email already exists.");
+  await assertNewPin(db, input.pin);
   const [user] = await db
     .insert(adminUsers)
-    .values({ email, name, role: "admin", passwordHash: await hashPassword(input.password, cost), mustChangePassword: input.mustChangePassword ?? false })
+    .values({ email, name, role: "admin", passwordHash: "none", pinHash: await hashPassword(input.pin, cost), mustChangePassword: input.mustChangePin ?? false })
     .returning();
   await logActivity(db, { actorId, action: "admin.create", entityType: "admin_users", entityId: user.id, summary: `Created administrator ${email}` });
   return identity(user);
@@ -212,38 +227,50 @@ export async function updateAdmin(db: Database, actor: AdminIdentity, id: string
   await logActivity(db, { actorId: actor.id, action: "admin.update", entityType: "admin_users", entityId: id, summary: `Updated ${user.email}: ${what.join(", ") || "no change"}` });
 }
 
-/** Sets a temporary password chosen by another administrator; the account must change it and is signed out. */
-export async function resetAdminPassword(db: Database, actor: AdminIdentity, id: string, temporaryPassword: string, cost = DEFAULT_COST) {
-  const [user] = await db.select().from(adminUsers).where(eq(adminUsers.id, id));
-  if (!user) throw new AdminError("Administrator not found.");
-  const problem = passwordProblem(temporaryPassword, user.email);
-  if (problem) throw new AdminError(problem);
+async function storePin(db: Database, id: string, pin: string, mustChange: boolean, cost: typeof DEFAULT_COST) {
   const now = new Date();
   await db
     .update(adminUsers)
-    .set({ passwordHash: await hashPassword(temporaryPassword, cost), mustChangePassword: id !== actor.id, passwordChangedAt: now, failedLoginCount: 0, lockedUntil: null, updatedAt: now })
+    .set({ pinHash: await hashPassword(pin, cost), mustChangePassword: mustChange, passwordChangedAt: now, failedLoginCount: 0, lockedUntil: null, updatedAt: now })
     .where(eq(adminUsers.id, id));
   await revokeUserSessions(db, id);
-  await logActivity(db, { actorId: actor.id, action: "admin.reset_password", entityType: "admin_users", entityId: id, summary: `Issued a temporary password for ${user.email}` });
+}
+
+/** Sets a temporary PIN for ANOTHER administrator; they must change it at next sign-in and are signed out. */
+export async function resetAdminPin(db: Database, actor: AdminIdentity, id: string, temporaryPin: string, cost = DEFAULT_COST) {
+  if (id === actor.id) throw new AdminError("Change your own PIN under My account.");
+  const [user] = await db.select().from(adminUsers).where(eq(adminUsers.id, id));
+  if (!user) throw new AdminError("Administrator not found.");
+  await assertNewPin(db, temporaryPin);
+  await storePin(db, id, temporaryPin, true, cost);
+  await logActivity(db, { actorId: actor.id, action: "admin.reset_pin", entityType: "admin_users", entityId: id, summary: `Issued a temporary PIN for ${user.email}` });
 }
 
 /**
- * Changes one's own password (current password required). Every session of the account ends, including the
- * current one; the caller signs the user straight back in with a fresh session, so no old token stays valid.
+ * Changes one's own PIN (current PIN required; for an account that has none yet, its current password). Every session
+ * of the account ends, including the current one; the caller signs the user straight back in with a fresh session,
+ * so no old token stays valid.
  */
-export async function changeOwnPassword(db: Database, actor: AdminIdentity, input: { current: string; next: string }, cost = DEFAULT_COST) {
+export async function changeOwnPin(db: Database, actor: AdminIdentity, input: { current: string; next: string }, cost = DEFAULT_COST) {
   const [user] = await db.select().from(adminUsers).where(eq(adminUsers.id, actor.id));
-  if (!user || !(await verifyPassword(input.current, user.passwordHash))) throw new AdminError("Your current password is not correct.");
-  if (input.current === input.next) throw new AdminError("Choose a password different from the current one.");
-  const problem = passwordProblem(input.next, user.email);
-  if (problem) throw new AdminError(problem);
-  const now = new Date();
-  await db
-    .update(adminUsers)
-    .set({ passwordHash: await hashPassword(input.next, cost), mustChangePassword: false, passwordChangedAt: now, updatedAt: now })
-    .where(eq(adminUsers.id, user.id));
-  await revokeUserSessions(db, user.id);
-  await logActivity(db, { actorId: user.id, action: "account.password_change", entityType: "admin_users", entityId: user.id, summary: `${user.email} changed their password` });
+  if (!user || !(await verifyPassword(input.current, user.pinHash ?? user.passwordHash))) throw new AdminError(`Your current ${user?.pinHash === null ? "password" : "PIN"} is not correct.`);
+  if (input.current === input.next) throw new AdminError("Choose a PIN different from the current one.");
+  await assertNewPin(db, input.next, user.id);
+  await storePin(db, user.id, input.next, false, cost);
+  await logActivity(db, { actorId: user.id, action: "account.pin_change", entityType: "admin_users", entityId: user.id, summary: `${user.email} ${user.pinHash ? "changed their PIN" : "set their PIN"}` });
+}
+
+/**
+ * Sets an existing administrator's PIN from the command line (scripts/cms/set-pin.ts): the first PIN of an account made
+ * before PIN sign-in, or recovery of a forgotten one. Nothing else about the account changes, the password included.
+ */
+export async function setPinFromCommandLine(db: Database, email: string, pin: string, cost = DEFAULT_COST) {
+  const [user] = await db.select().from(adminUsers).where(eq(adminUsers.email, normaliseEmail(email)));
+  if (!user) throw new AdminError("There is no administrator with this email address.");
+  if (!user.isActive) throw new AdminError("This administrator is deactivated.");
+  await assertNewPin(db, pin, user.id);
+  await storePin(db, user.id, pin, false, cost);
+  await logActivity(db, { actorId: null, action: "admin.set_pin", entityType: "admin_users", entityId: user.id, summary: `PIN set from the command line for ${user.email}` });
 }
 
 export async function listAdmins(db: Database) {
@@ -255,7 +282,7 @@ export async function listAdmins(db: Database) {
       role: adminUsers.role,
       isActive: adminUsers.isActive,
       lastLoginAt: adminUsers.lastLoginAt,
-      lockedUntil: adminUsers.lockedUntil,
+      hasPin: sql<boolean>`${adminUsers.pinHash} is not null`,
       mustChangePassword: adminUsers.mustChangePassword,
       createdAt: adminUsers.createdAt,
     })

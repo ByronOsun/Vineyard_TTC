@@ -14,7 +14,7 @@ export type ActivityInput = {
   ipHash?: string | null;
 };
 
-const secretPattern = /(password|passwd|token|secret|api[_-]?key|bearer)\s*[:=]/i;
+const secretPattern = /(password|passwd|\bpin|token|secret|api[_-]?key|bearer)\s*[:=]/i;
 
 export function assertNoSecrets(summary: string) {
   if (secretPattern.test(summary)) throw new Error("Activity log summaries must not contain secrets.");

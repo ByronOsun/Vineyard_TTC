@@ -355,3 +355,17 @@ Resend is always mocked: **no real email has been sent by these tests**, so they
   once; when Resend refuses, the message stays, the reason is recorded and the visitor is told it was received.
 - Totals: 239 unit and 133 database tests pass; lint, types and the production build are clean; no Resend setting or
   code is in any browser bundle.
+
+## PIN sign-in
+
+Replaces the email-and-password results recorded above.
+
+- 14 unit tests for hashing, PIN rules and access (`tests/cms-auth.test.ts`) and the rewritten sign-in, session and
+  administrator tests (`tests-db/auth.test.ts`): right, wrong and impossible PINs; each limit, its expiry and the
+  exemption for known networks; 30 simultaneous guesses (at most 5 are checked); an existing account keeps its id,
+  email, name, role and password hash when it gets a PIN; temporary PINs; PIN changes end every session; no PIN or
+  hash in logs, attempts, cookies, responses or lists. Every Server Action still refuses signed-out, forged,
+  deactivated and temporary-PIN sessions (`tests-db/security.test.ts`).
+- Totals: 243 unit and 139 database tests pass; lint, types and the production build are clean.
+- Browser (production build, local database): an account made with a password, its PIN set with `cms:set-pin` in a real
+  terminal (not echoed), then sign-in, show/hide, paste, lock-out, PIN change and sign-out, on desktop and phone.

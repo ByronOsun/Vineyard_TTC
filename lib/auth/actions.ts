@@ -9,39 +9,42 @@ import { safeAdminPath, SESSION_COOKIE, sessionCookieOptions } from "./cookie";
 import { authorise } from "./authorise";
 import { getSession, requestMeta } from "./dal";
 import type { FormState } from "./form-state";
-import { AdminError, authenticate, changeOwnPassword, createAdmin, createSession, resetAdminPassword, revokeSession, updateAdmin } from "./service";
+import { isPinShaped, normalisePin, PIN_MAX, PIN_MIN } from "./pin";
+import { AdminError, authenticate, changeOwnPin, createAdmin, createSession, resetAdminPin, revokeSession, updateAdmin } from "./service";
 
 z.config({ jitless: true });
 
-const GENERIC_LOGIN_ERROR = "The email address or password is not correct.";
-const RATE_LIMIT_ERROR = "Too many sign-in attempts. Please wait 15 minutes and try again.";
+const WRONG_PIN = "That PIN is not correct.";
+const RATE_LIMIT_ERROR = "Too many sign-in attempts. Please wait at least 15 minutes and try again.";
+
+/** Database errors list the query's values after "params:" (a PIN hash, for example): keep those out of the log. */
+const forLog = (e: unknown) => (e instanceof Error ? e.message.split(/\s*params:/)[0] : "unknown error");
 
 const failure = (e: unknown): FormState => {
   if (e instanceof AdminError) return { status: "error", message: e.message };
-  console.error("[admin]", e instanceof Error ? e.message : e);
+  console.error("[admin]", forLog(e));
   return { status: "error", message: "Something went wrong. Please try again." };
 };
 
 // ------------------------------------------------------------------------------------------ sign in / out
 
 export async function loginAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const email = String(form.get("email") ?? "");
-  const password = String(form.get("password") ?? "");
-  if (!email.trim() || !password) return { status: "error", message: "Enter your email address and password." };
-  if (password.length > 128 || email.length > 254) return { status: "error", message: GENERIC_LOGIN_ERROR };
+  const pin = normalisePin(form.get("pin"));
+  // Not a possible PIN (the rule is public): says nothing about any account, and does not use up an attempt.
+  if (!isPinShaped(pin)) return { status: "error", message: `Enter your PIN (${PIN_MIN} to ${PIN_MAX} digits).` };
 
   let destination: string;
   try {
     const db = getDatabase();
     const { ipHash, userAgent } = await requestMeta();
-    const result = await authenticate(db, { email, password, ipHash });
-    if (!result.ok) return { status: "error", message: result.reason === "rate_limited" ? RATE_LIMIT_ERROR : GENERIC_LOGIN_ERROR };
+    const result = await authenticate(db, { pin, ipHash });
+    if (!result.ok) return { status: "error", message: result.reason === "rate_limited" ? RATE_LIMIT_ERROR : WRONG_PIN };
     const { token, expiresAt } = await createSession(db, result.admin.id, { ipHash, userAgent });
     (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions(expiresAt));
     destination = result.admin.mustChangePassword ? "/admin/account?required=1" : safeAdminPath(form.get("next"));
   } catch (e) {
     // Database down or configuration missing (e.g. CMS_SECRET): fail closed with a calm message; details go to the log.
-    console.error("[admin] sign-in unavailable:", e instanceof Error ? e.message : e);
+    console.error("[admin] sign-in unavailable:", forLog(e));
     return { status: "error", message: "Sign-in is temporarily unavailable. Please try again later." };
   }
   redirect(destination);
@@ -65,15 +68,16 @@ export async function logoutAction(): Promise<void> {
 
 // ------------------------------------------------------------------------------------------ own account
 
-export async function changePasswordAction(_prev: FormState, form: FormData): Promise<FormState> {
+export async function changePinAction(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await getSession();
   if (!session) return { status: "error", message: "Your session has ended. Please sign in again." };
-  const current = String(form.get("current") ?? "");
-  const next = String(form.get("next") ?? "");
-  if (next !== String(form.get("confirm") ?? "")) return { status: "error", message: "The new passwords do not match.", fieldErrors: { confirm: "Does not match." } };
+  // An account without a PIN yet confirms with its password, which is taken as typed.
+  const current = session.admin.hasPin ? normalisePin(form.get("current")) : String(form.get("current") ?? "").slice(0, 128);
+  const next = normalisePin(form.get("next"));
+  if (next !== normalisePin(form.get("confirm"))) return { status: "error", message: "The new PINs do not match.", fieldErrors: { confirm: "Does not match." } };
   const db = getDatabase();
   try {
-    await changeOwnPassword(db, session.admin, { current, next });
+    await changeOwnPin(db, session.admin, { current, next });
   } catch (e) {
     return failure(e);
   }
@@ -81,7 +85,7 @@ export async function changePasswordAction(_prev: FormState, form: FormData): Pr
   const { ipHash, userAgent } = await requestMeta();
   const { token, expiresAt } = await createSession(db, session.admin.id, { ipHash, userAgent });
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions(expiresAt));
-  redirect("/admin/dashboard?password=changed");
+  redirect("/admin/dashboard?pin=changed");
 }
 
 // ------------------------------------------------------------------------------------------ administrators
@@ -92,10 +96,10 @@ export async function createAdminAction(_prev: FormState, form: FormData): Promi
   try {
     const admin = await createAdmin(
       getDatabase(),
-      { email: String(form.get("email") ?? ""), name: String(form.get("name") ?? ""), password: String(form.get("password") ?? ""), mustChangePassword: true },
+      { email: String(form.get("email") ?? ""), name: String(form.get("name") ?? ""), pin: normalisePin(form.get("pin")), mustChangePin: true },
       auth.session.admin.id,
     );
-    return { status: "success", message: `${admin.email} can now sign in with the temporary password, and must change it first.` };
+    return { status: "success", message: `${admin.email} can now sign in with the temporary PIN, and must change it first.` };
   } catch (e) {
     return failure(e);
   }
@@ -114,14 +118,14 @@ export async function updateAdminAction(_prev: FormState, form: FormData): Promi
   }
 }
 
-export async function resetPasswordAction(_prev: FormState, form: FormData): Promise<FormState> {
+export async function resetPinAction(_prev: FormState, form: FormData): Promise<FormState> {
   const auth = await authorise("admins.manage");
   if (!auth.ok) return auth.state;
   const id = z.uuid().safeParse(form.get("id"));
   if (!id.success) return { status: "error", message: "Invalid request." };
   try {
-    await resetAdminPassword(getDatabase(), auth.session.admin, id.data, String(form.get("password") ?? ""));
-    return { status: "success", message: "Temporary password set. The administrator has been signed out and must change it at next sign-in." };
+    await resetAdminPin(getDatabase(), auth.session.admin, id.data, normalisePin(form.get("pin")));
+    return { status: "success", message: "Temporary PIN set. The administrator has been signed out and must change it at next sign-in." };
   } catch (e) {
     return failure(e);
   }

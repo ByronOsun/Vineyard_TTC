@@ -53,7 +53,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = testDatabaseUrl();
   ({ db, sql } = await resetTestDatabase());
   expect((await importContent(db)).errors).toEqual([]);
-  admin = await createAdmin(db, { email: "admin@example.com", name: "Admin", password: "river stones sing at dawn" }, null, { log2N: 12, r: 8, p: 1 });
+  admin = await createAdmin(db, { email: "admin@example.com", name: "Admin", pin: "48205913" }, null, { log2N: 12, r: 8, p: 1 });
 });
 afterAll(async () => {
   await sql?.end();

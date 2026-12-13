@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
-import { createAdminAction, resetPasswordAction, updateAdminAction } from "@/lib/auth/actions";
+import { createAdminAction, resetPinAction, updateAdminAction } from "@/lib/auth/actions";
 import { idle } from "@/lib/auth/form-state";
+import { PinInput } from "./PinInput";
 import { buttonClass, Field, FormMessage, inputClass, secondaryButtonClass } from "./ui";
 
 export function CreateAdminForm() {
@@ -17,8 +18,8 @@ export function CreateAdminForm() {
         <Field label="Email address">
           <input className={inputClass} type="email" name="email" required autoComplete="off" />
         </Field>
-        <Field label="Temporary password" hint="At least 12 characters. Share it securely; they must change it at first sign-in.">
-          <input className={inputClass} type="password" name="password" required minLength={12} maxLength={128} autoComplete="new-password" />
+        <Field label="Temporary PIN" hint="8 to 12 digits, not a date or sequence. Share it securely; they must change it at first sign-in.">
+          <PinInput name="pin" label="Temporary PIN" />
         </Field>
       </div>
       <button type="submit" className={buttonClass} disabled={pending}>
@@ -30,7 +31,7 @@ export function CreateAdminForm() {
 
 export function EditAdminForm({ admin, isSelf }: { admin: { id: string; name: string; isActive: boolean }; isSelf: boolean }) {
   const [state, action, pending] = useActionState(updateAdminAction, idle);
-  const [resetState, resetAction, resetting] = useActionState(resetPasswordAction, idle);
+  const [resetState, resetAction, resetting] = useActionState(resetPinAction, idle);
   return (
     <div className="grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
       <form
@@ -54,21 +55,27 @@ export function EditAdminForm({ admin, isSelf }: { admin: { id: string; name: st
           {pending ? "Saving…" : "Save changes"}
         </button>
       </form>
-      <form
-        action={resetAction}
-        onSubmit={(e) => {
-          if (!window.confirm(`Set a temporary password for ${admin.name}? They will be signed out everywhere.`)) e.preventDefault();
-        }}
-      >
-        <FormMessage state={resetState} />
-        <input type="hidden" name="id" value={admin.id} />
-        <Field label="New temporary password" hint="They must change it at next sign-in.">
-          <input className={inputClass} type="password" name="password" required minLength={12} maxLength={128} autoComplete="new-password" />
-        </Field>
-        <button type="submit" className={secondaryButtonClass} disabled={resetting}>
-          {resetting ? "Setting…" : "Set temporary password"}
-        </button>
-      </form>
+      {isSelf ? (
+        <p className="m-0 text-[14px] text-slate-600">
+          Change your own PIN under <a href="/admin/account">My account</a>.
+        </p>
+      ) : (
+        <form
+          action={resetAction}
+          onSubmit={(e) => {
+            if (!window.confirm(`Set a temporary PIN for ${admin.name}? They will be signed out everywhere.`)) e.preventDefault();
+          }}
+        >
+          <FormMessage state={resetState} />
+          <input type="hidden" name="id" value={admin.id} />
+          <Field label="New temporary PIN" hint="8 to 12 digits. They must change it at next sign-in.">
+            <PinInput name="pin" label="New temporary PIN" />
+          </Field>
+          <button type="submit" className={secondaryButtonClass} disabled={resetting}>
+            {resetting ? "Setting…" : "Set temporary PIN"}
+          </button>
+        </form>
+      )}
     </div>
   );
 }

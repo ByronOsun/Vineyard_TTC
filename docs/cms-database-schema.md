@@ -18,7 +18,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 - **Validation:** JSON columns (`page_sections.data`, `site_settings.value`, book `quote`/`overview`/`formats`,
   article `body`) are validated by the schemas in [`lib/cms/schemas.ts`](../lib/cms/schemas.ts) before every write.
   Required text can never be saved empty.
-- **Secrets:** no table holds infrastructure credentials (Resend, Supabase Storage, database). Passwords are stored only as
+- **Secrets:** no table holds infrastructure credentials (Resend, Supabase Storage, database). PINs (and earlier passwords) are stored only as
   scrypt hashes; session tokens only as SHA-256 hashes.
 
 ## Enumerations
@@ -41,9 +41,9 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 
 | Table | Purpose | Key constraints |
 |---|---|---|
-| `admin_users` | Administrators: email, name, scrypt password hash, role, active flag, failed-login counter, lock-out time, `must_change_password` (temporary passwords) | unique `email`; `CHECK email = lower(email)` |
+| `admin_users` | Administrators: email, name, role, active flag, `pin_hash` (scrypt; null until a PIN is set), `password_hash` (from before PIN sign-in; `none` for newer accounts), `password_changed_at` and `must_change_password` (the PIN's last change, and temporary PINs); `failed_login_count` and `locked_until` are no longer used | unique `email`; `CHECK email = lower(email)` |
 | `admin_sessions` | Server-side sessions: SHA-256 of the cookie token, idle (`last_seen_at`) and absolute (`expires_at`) expiry | unique `token_hash`; FK `user_id` → `admin_users` (cascade) |
-| `login_attempts` | Every login attempt (email, hashed IP, success) for rate limiting and lock-out | indexes on (`email`, time) and (`ip_hash`, time) |
+| `login_attempts` | Every sign-in attempt (hashed IP, success; `email` is empty since PIN sign-in) for rate limiting and lock-out | indexes on (`email`, time) and (`ip_hash`, time) |
 
 ### Media
 
@@ -99,6 +99,7 @@ SQL migrations are generated into [`drizzle/`](../drizzle) and committed. They a
 | [`drizzle/0003_inbox_submission_keys.sql`](../drizzle/0003_inbox_submission_keys.sql) | Adds the nullable `submission_key` column and a unique index to `contact_enquiries` and `book_orders` (additive; no existing data changes) |
 | [`drizzle/0004_media_storage_supabase.sql`](../drizzle/0004_media_storage_supabase.sql) | Adds the value `supabase` to `media_storage` (`ALTER TYPE … ADD VALUE`; additive, no data changes). Needed because each media record's `storage` decides where its file is removed from |
 | [`drizzle/0005_book_amazon_url.sql`](../drizzle/0005_book_amazon_url.sql) | Adds the nullable `books.amazon_url` with a `CHECK` that it starts with `https://` (additive; existing rows stay empty) |
+| [`drizzle/0006_admin_pin.sql`](../drizzle/0006_admin_pin.sql) | Adds the nullable `admin_users.pin_hash` (additive; existing accounts are unchanged and have no PIN) |
 
 To change the schema: edit `lib/db/schema.ts`, run `npm run db:generate -- --name <change>`, review the SQL, commit it,
 and apply it locally with `npm run db:migrate`. Production follows the procedure in [cms-deployment.md](cms-deployment.md).

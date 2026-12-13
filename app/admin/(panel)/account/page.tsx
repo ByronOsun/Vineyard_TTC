@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ChangePasswordForm } from "@/components/admin/ChangePasswordForm";
+import { ChangePinForm } from "@/components/admin/ChangePinForm";
 import { Card, formatDateTime, PageHeader } from "@/components/admin/ui";
 import { requireSession } from "@/lib/auth/dal";
 import { roleLabels } from "@/lib/auth/permissions";
@@ -22,7 +22,7 @@ async function Account() {
       <PageHeader title="My account" crumbs={["My account"]} />
       {admin.mustChangePassword ? (
         <p role="alert" className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-[14px] text-amber-900">
-          You signed in with a temporary password. Choose your own password to continue.
+          You signed in with a temporary PIN. Choose your own PIN to continue.
         </p>
       ) : null}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -38,8 +38,8 @@ async function Account() {
             <dd className="m-0">{formatDateTime(expiresAt)} at the latest, or after 30 minutes without activity</dd>
           </dl>
         </Card>
-        <Card title="Change password">
-          <ChangePasswordForm />
+        <Card title={admin.hasPin ? "Change PIN" : "Set your PIN"}>
+          <ChangePinForm hasPin={admin.hasPin} />
         </Card>
       </div>
     </>

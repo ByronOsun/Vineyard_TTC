@@ -3,39 +3,20 @@
  *
  *   npm run cms:create-admin
  *
- * - Asks for name, email and password interactively (the password is not echoed and never logged).
+ * - Asks for name, email and sign-in PIN interactively (the PIN is not echoed and never logged).
  * - Works only while no active administrator exists; after that, administrators are created in the CMS
  *   (Administrators page) by an administrator.
  * - Refuses remote (production) databases unless run with --production and
  *   CMS_CONFIRM_PRODUCTION_ADMIN=<database name> (a separate, approved step: docs/cms-authentication.md).
  */
-import { createInterface } from "node:readline";
-import { Writable } from "node:stream";
 import { createDatabase, databaseUrl, isLocalDatabase } from "../../lib/db/client";
+import { normalisePin, PIN_MAX, PIN_MIN } from "../../lib/auth/pin";
 import { AdminError, countActiveAdmins, createAdmin } from "../../lib/auth/service";
-
-function ask(question: string, hidden = false): Promise<string> {
-  let muted = false;
-  const output = new Writable({
-    write(chunk, _enc, done) {
-      if (!muted) process.stdout.write(chunk);
-      done();
-    },
-  });
-  const rl = createInterface({ input: process.stdin, output, terminal: true });
-  return new Promise((resolve) => {
-    rl.question(question, (answer) => {
-      rl.close();
-      if (hidden) process.stdout.write("\n");
-      resolve(answer);
-    });
-    muted = hidden;
-  });
-}
+import { ask, safeMessage } from "./prompt";
 
 async function main() {
   if (!process.stdin.isTTY) {
-    console.error("Run this command in an interactive terminal (the password is typed, never passed as an argument).");
+    console.error("Run this command in an interactive terminal (the PIN is typed, never passed as an argument).");
     process.exit(1);
   }
   const url = databaseUrl();
@@ -56,17 +37,17 @@ async function main() {
     console.log(`Create the first administrator in "${dbName}" on ${target.hostname}.\n`);
     const name = await ask("Name: ");
     const email = await ask("Email address: ");
-    const password = await ask("Password (at least 12 characters, not shown): ", true);
-    const confirm = await ask("Repeat the password: ", true);
-    if (password !== confirm) {
-      console.error("The passwords do not match. Nothing was created.");
+    const pin = normalisePin(await ask(`Sign-in PIN (${PIN_MIN} to ${PIN_MAX} digits, not shown): `, true));
+    const confirm = normalisePin(await ask("Repeat the PIN: ", true));
+    if (pin !== confirm) {
+      console.error("The PINs do not match. Nothing was created.");
       process.exitCode = 1;
       return;
     }
-    const admin = await createAdmin(db, { name, email, password }, null);
+    const admin = await createAdmin(db, { name, email, pin }, null);
     console.log(`\nCreated administrator ${admin.email}. Sign in at /admin/login.`);
   } catch (e) {
-    console.error(e instanceof AdminError ? e.message : e);
+    console.error(e instanceof AdminError ? e.message : safeMessage(e));
     process.exitCode = 1;
   } finally {
     await sql.end();

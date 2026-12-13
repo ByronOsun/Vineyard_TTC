@@ -16,7 +16,8 @@
     "db:migrate": "node --env-file-if-exists=.env.local --import tsx scripts/cms/db-migrate.ts",
     "cms:import": "node --env-file-if-exists=.env.local --import tsx scripts/cms/import-content.ts",
     "test:db": "vitest run --config vitest.db.config.mts",
-    "cms:create-admin": "node --env-file-if-exists=.env.local --import tsx scripts/cms/create-admin.ts"
+    "cms:create-admin": "node --env-file-if-exists=.env.local --import tsx scripts/cms/create-admin.ts",
+    "cms:set-pin": "node --env-file-if-exists=.env.local --import tsx scripts/cms/set-pin.ts"
   },
   "dependencies": {
     "@fortawesome/free-brands-svg-icons": "^6.7.2",

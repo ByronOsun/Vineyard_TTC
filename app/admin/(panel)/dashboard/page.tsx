@@ -40,9 +40,9 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin/das
   return (
     <>
       <PageHeader title={`Welcome, ${admin.name.split(" ")[0]}`} description="An overview of the website content, counted from the database." crumbs={["Dashboard"]} />
-      {sp.password === "changed" ? (
+      {sp.pin === "changed" ? (
         <p role="status" className="mb-6 rounded-lg bg-emerald-50 px-3 py-2 text-[14px] text-emerald-800">
-          Your password has been changed. Other sessions were signed out.
+          Your PIN has been changed. Other sessions were signed out.
         </p>
       ) : null}
       <ul className="m-0 mb-8 grid list-none grid-cols-2 gap-4 p-0 md:grid-cols-4">

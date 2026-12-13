@@ -27,7 +27,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/admin/acti
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   return (
     <>
-      <PageHeader title="Activity Logs" description="Sign-ins, content changes, publishing, uploads and account changes. Passwords and keys are never recorded." crumbs={["Activity Logs"]} />
+      <PageHeader title="Activity Logs" description="Sign-ins, content changes, publishing, uploads and account changes. PINs, passwords and keys are never recorded." crumbs={["Activity Logs"]} />
       <Card>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[14px]">
